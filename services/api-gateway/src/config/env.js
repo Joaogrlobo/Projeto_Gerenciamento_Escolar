@@ -6,6 +6,7 @@ module.exports = {
     jwtSecret: process.env.JWT_SECRET,
     corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
     loginRateLimit: Math.max(1, Number.parseInt(process.env.LOGIN_RATE_LIMIT, 10) || 20),
+    generalRateLimit: Math.max(1, Number.parseInt(process.env.GENERAL_RATE_LIMIT, 10) || 300),
     serviceHealthTimeoutMs: 1500,
     circuitResetMs: Number(process.env.CIRCUIT_RESET_MS) || 10000,
     services: {
