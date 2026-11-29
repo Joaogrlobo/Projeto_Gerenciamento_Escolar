@@ -1,22 +1,55 @@
-# Roteiro de demonstração — Entregas até as semanas 5-6
+# Roteiro de demonstração — apresentação final
 
-Duração estimada: 20 a 25 minutos. Cobre o plano das semanas 1 a 6: serviços básicos e containers, API Gateway, RabbitMQ, frontend com CRUD, Circuit Breaker, resiliência e notificações assíncronas em tempo real.
+Roteiro do pitch final do SchoolFlow: o que mostrar, em que ordem, quanto tempo leva cada parte e o que dizer. O **caminho principal** leva cerca de **25 minutos**. Os blocos marcados como *extra* entram só se sobrar tempo. Ajuste ao tempo que o professor der: a coluna "Se o tempo apertar" da tabela abaixo diz o que cortar primeiro.
+
+## Mapa: ficha de avaliação × roteiro
+
+| Critério da ficha | Onde aparece | Se o tempo apertar |
+|---|---|---|
+| Autenticação e autorização | 2 | Mantenha |
+| Gestão de alunos | 3.1 e 3.7 | Mostre só criar, buscar e exportar |
+| Gestão de professores | 3.2 e 3.4 | Pule o CRUD, mantenha o conflito de horário |
+| Turmas, horários e calendário | 3.3, 3.4 e 3.7 | Mantenha o conflito |
+| Presenças (chamada, QR code) | 3.6 e 3.7 | Mantenha o QR code |
+| Notificações, comunicação entre serviços, relatórios | 3.5, 4.1 e 3.7 | Mantenha a média assíncrona e o tempo real |
+| Desempenho e escalabilidade | 6 | Mostre o resultado já rodado |
+| Segurança e LGPD | 5 | Mantenha 5.1 a 5.3 |
+| UX (responsividade) | 7 | 30 s com o celular |
+| Microsserviços, mensageria, PostgreSQL + Flyway, Docker | 1, 4 e 8 | Mantenha a abertura |
+| Qualidade do código | 8 | Uma frase e a tela do CI |
+
+---
 
 ## 0. Preparação (antes de começar)
 
+**Ambiente local.** A demonstração principal usa o ambiente local, porque os testes de resiliência param containers e os IDs do seed são fixos.
+
 ```bash
-docker compose up -d --build        # sobe os 10 containers
-node scripts/seed-demo.js           # popula dados de exemplo (idempotente)
+docker compose up -d --build        # PostgreSQL, RabbitMQ, Flyway, 6 serviços, gateway, frontend, Mailpit, Prometheus, Grafana
+node scripts/seed-demo.js           # dados de exemplo (pode rodar de novo sem duplicar)
+```
+
+**Produção.** Ligue a VM pelo menos 10 minutos antes, se ela estiver desalocada:
+
+```bash
+az vm start -g schoolflow-prod -n schoolflow-vm
+curl -s https://schoolflow-d57bca.chilecentral.cloudapp.azure.com/health/services   # todos UP
 ```
 
 Deixe abertos:
 
 | Aba | Endereço | Login |
 |---|---|---|
-| Frontend (janela 1) | http://localhost:3000 | `admin@distrischool.com` / `admin123` |
-| Frontend (janela anônima) | http://localhost:3000 | `prof.ana@distrischool.com` / `Demo@123` |
+| Frontend local (janela 1) | http://localhost:3000 | `admin@distrischool.com` / `admin123` |
+| Frontend local (janela anônima) | http://localhost:3000 | `prof.ana@distrischool.com` / `Demo@123` |
+| Mailpit (e-mails) | http://localhost:8025 | — |
 | RabbitMQ Management | http://localhost:15672 | usuário e senha do `.env` |
+| Grafana | http://localhost:3030 | `admin` / `admin` |
+| Produção (frontend) | https://schoolflow-smoky.vercel.app | admin de produção: senha no `.env.prod` da VM. Entre **antes**, para a senha não aparecer na tela |
+| GitHub Actions | aba Actions do repositório | — |
 | Terminal | raiz do projeto | — |
+
+**Celular.** Deixe a URL da Vercel aberta no celular para a parte de UX, ou use o modo dispositivo do navegador (F12 > ícone de celular).
 
 Dados que o seed cria (IDs fixos num banco recém-criado):
 
@@ -35,7 +68,15 @@ Dados que o seed cria (IDs fixos num banco recém-criado):
 
 ---
 
-## 1. Abertura: arquitetura (2 min)
+## 1. Abertura: o problema e a arquitetura (2 min)
+
+O que dizer:
+
+- **Problema:** a escola precisa de cadastro, horários, notas, frequência e comunicação com as famílias num sistema que continue de pé quando uma parte falha.
+- **Arquitetura de microsserviços:** frontend React/Vite → **API Gateway** → **6 serviços de domínio** (usuários, alunos, funcionários, administrativo, acadêmico, notificações).
+- **Um banco por serviço** no PostgreSQL. As tabelas são criadas e evoluídas por **migrations do Flyway** (job `db-migrate`, que roda antes dos serviços). Nenhum serviço acessa o banco de outro.
+- **Comunicação:** síncrona por REST (cliente → gateway → serviço, e entre serviços) e assíncrona por eventos no **RabbitMQ**.
+- **Infraestrutura:** tudo em **Docker** (Compose), com manifests de **Kubernetes** em `k8s/`. Em produção, o backend roda no **Azure** e o frontend na **Vercel**.
 
 Mostrar no terminal:
 
@@ -43,204 +84,193 @@ Mostrar no terminal:
 docker compose ps
 ```
 
-O que dizer:
+---
 
-- Arquitetura de microsserviços: **frontend → API Gateway (8080) → 6 serviços de domínio** (usuários, alunos, funcionários, administrativo, acadêmico, notificações).
-- **Um banco por serviço** no PostgreSQL (`users_db`, `students_db`, `staff_db`, ...). Nenhum serviço acessa o banco de outro.
-- Comunicação **síncrona via REST/HTTP** (cliente → gateway → serviço; e entre serviços, por exemplo o acadêmico consultando o aluno) e **assíncrona via RabbitMQ** (eventos).
-- Só o gateway, o frontend e o painel do RabbitMQ têm porta publicada. Os serviços ficam na rede interna.
-- Manifests de **Kubernetes (Minikube)** em `k8s/` para os mesmos serviços.
+## 2. Autenticação e perfis (2 min)
+
+1. Entrar como **admin**. O `user-service` emite um **JWT**, e o gateway valida o token antes de encaminhar.
+2. **Visão geral:** o painel **Status dos serviços** vem do `GET /health/services` do gateway, com o estado do circuito de cada serviço.
+3. Na **janela anônima**, entrar como **professora Ana**: o menu não tem Turmas, Disciplinas nem Usuários, que são exclusivos do admin.
+4. Citar o que existe além do login: **recuperação de senha e verificação de e-mail** (os e-mails chegam no Mailpit), **login com Google (OAuth2)**, quando configurado, e **rate limit** no login.
+5. Opcional, no terminal: `curl -i localhost:8080/api/students` responde **401** sem token.
 
 ---
 
-## 2. Semanas 1-2: autenticação, perfis e serviços básicos (3 min)
+## 3. Funcionalidades (10 min)
 
-1. Na tela de login, entrar como **admin**. Explicar que o `user-service` emite um **JWT** e o gateway valida o token antes de encaminhar.
-2. **Visão geral** (dashboard): mostrar o painel **Status dos serviços**, que vem do `GET /health/services` do gateway (status e estado do circuito de cada serviço).
-3. Na **janela anônima**, entrar como **professora Ana**. Mostrar que o menu não tem **Turmas**, **Disciplinas** nem **Usuários**: são telas exclusivas do perfil admin.
-4. Opcional, no terminal, mostrar que a API bloqueia sem token:
-
-   ```bash
-   curl -i localhost:8080/api/students        # 401 Token ausente ou inválido
-   ```
-
----
-
-## 3. Semanas 3-4: gateway, frontend e CRUD (10 min)
-
-### 3.1 Alunos: CRUD completo
+### 3.1 Alunos: CRUD, busca e exportação
 
 Menu **Alunos** (admin):
 
-1. **Listar**: 12 alunos do seed.
-2. **Buscar**: digitar `7º Ano B` no campo de busca. A busca filtra por nome, matrícula ou turma.
-3. **Criar**: **Novo registro**
-   - Matrícula `DS2026099`, Nome `Aluno Demonstração`, Data de nascimento `10/05/2014`, Turma `6º Ano A`, Contato `(11) 90000-0000`
-   - **Cadastrar**
-4. **Validação**: tentar cadastrar de novo com a mesma matrícula. O sistema responde com **conflito (409)**.
-5. **Editar**: **Editar** no aluno criado, mudar o nome para `Aluno Demonstração Editado` e clicar em **Salvar alterações**.
-6. **Excluir** fica para o fim da seção 3.6, porque antes o aluno vai ser matriculado e receber nota.
+1. **Listar e paginar:** os 12 alunos do seed.
+2. **Buscar:** digitar `7º Ano B`. A busca filtra por nome, matrícula, turma ou e-mail.
+3. **Criar:** em **Novo registro**, Matrícula `DS2026099`, Nome `Aluno Demonstração`, Nascimento `10/05/2014`, Turma `6º Ano A` → **Cadastrar**.
+4. **Validação:** cadastrar de novo com a mesma matrícula. O sistema responde **conflito (409)**.
+5. **Editar:** no aluno criado, mudar o nome e clicar em **Salvar alterações**.
+6. **Exportar:** **Exportar CSV** e **Exportar PDF**.
+7. **Ficha:** abrir a de **Lucas Oliveira**. Ela mostra os responsáveis, o envio de um PDF em **Documentos** (upload) e o **Histórico acadêmico** (baixar o PDF).
 
-### 3.2 Funcionários: CRUD e filtro por tipo
+### 3.2 Funcionários (professores)
 
-Menu **Funcionários**:
+Menu **Funcionários**: filtrar por **Professor**. Cadastrar `Professor Demo` (Tipo Professor, E-mail `prof.demo@distrischool.com`) e excluir em seguida.
 
-1. Usar o filtro de tipo: **Professor** e **Equipe administrativa**.
-2. **Novo registro**: Tipo `Professor`, Nome `Professor Demo`, E-mail `prof.demo@distrischool.com`, Disciplinas `Geografia` → **Cadastrar**.
-3. **Editar** a qualificação e **Excluir** (o navegador pede confirmação).
+### 3.3 Turmas e disciplinas
 
-### 3.3 Turmas e Disciplinas (admin)
-
-1. Menu **Turmas**: mostrar as 3 turmas, com turno e capacidade. Opcional: criar `9º Ano A`.
-2. Menu **Disciplinas**: mostrar as 5 disciplinas e a carga horária. Opcional: criar `Geografia`, 40 h.
+Menus **Turmas** e **Disciplinas**: mostrar as 3 turmas (turno e capacidade) e as 5 disciplinas (carga horária).
 
 ### 3.4 Alocações: regra de negócio com conflito de horário
 
 Menu **Alocações**:
 
 1. Consultar os **Horários da turma** `1` (6º Ano A): uma disciplina por dia.
-2. **Nova alocação com conflito**: turma `3`, disciplina `1`, professor `1`, dia `1`, das `08:00` às `09:00`, sala `Sala 105` → **Criar alocação**.
-   - Resultado: **"Conflito de horário: já existe uma alocação para a turma ou professor neste período."** A professora Ana já dá aula no 6º Ano A na segunda, das 07:30 às 09:10. (A API responde 409 com o motivo exato, "professor já possui uma alocação nesse período", mas a tela mostra uma mensagem genérica.)
-3. Corrigir para dia `1`, das `15:30` às `16:20` → criado. Isso gera o evento `teacher.assigned`.
+2. **Alocação com conflito:** turma `3`, disciplina `1`, professor `1`, dia `1`, das `08:00` às `09:00`, sala `Sala 105` → **Criar alocação**. A resposta é **conflito de horário**: a professora Ana já dá aula no 6º Ano A na segunda, das 07:30 às 09:10.
+3. Corrigir para das `15:30` às `16:20`: a alocação é criada e gera o evento `teacher.assigned`.
 
-### 3.5 Matrícula
+### 3.5 Matrícula e média assíncrona
 
-Menu **Matrículas** → **Nova matrícula**:
+1. Em **Matrículas** > **Nova matrícula**, matricular o `Aluno Demonstração` na turma `1`. A tela de Alunos não mostra o ID, então pegue antes:
 
-- ID do aluno: o ID do `Aluno Demonstração`. **A tela de Alunos não mostra o ID**, então pegue antes no terminal:
+   ```bash
+   docker compose exec postgres psql -U postgres -d students_db -Atc "select id from students where registration='DS2026099'"
+   ```
 
-  ```bash
-  docker compose exec postgres psql -U postgres -d students_db -Atc "select id from students where registration='DS2026099'"
-  ```
-- ID da turma `1`, Data `hoje` → **Matricular aluno**.
-- Explicar que o `academic-service` **consulta o `student-service` e o `administrative-service`** (chamada síncrona entre serviços) para validar o aluno, a turma e a **capacidade**.
+   O `academic-service` **consulta o student-service e o administrative-service** (chamada síncrona entre serviços) para validar o aluno, a turma e a capacidade.
+2. Em **Notas**, na matrícula do `Aluno Demonstração`, lançar Matemática nota `9` peso `2` e nota `6` peso `1`.
+3. A API responde **202 Accepted**: a nota é gravada e o evento `grade.posted` vai para o RabbitMQ. A **média ponderada** é calculada de forma **assíncrona** no consumidor: (9×2 + 6×1) / 3 = **8,0**.
+4. Voltar em **Alunos** e **excluir** o `Aluno Demonstração`, fechando o CRUD.
 
-### 3.6 Notas e média assíncrona (ponto alto)
+### 3.6 Chamada por QR code
 
-Menu **Notas**:
+1. Como `prof.ana@`, em **Frequência**, abrir a chamada do 6º Ano A e mostrar o QR code.
+2. Em outra janela, como `aluno.lucas@`, abrir o link do QR (ou colar o código em **Registrar presença**). A presença aparece na lista da professora.
+3. Encerrar a chamada marcando os ausentes.
 
-1. **Selecione a matrícula** de um aluno do seed para mostrar notas e pesos já lançados.
-2. Selecionar a matrícula do `Aluno Demonstração`:
-   - Avaliação `Matemática`, Nota `9`, Peso `2` → **Registrar nota**
-   - Avaliação `Matemática`, Nota `6`, Peso `1` → **Registrar nota**
-3. Explicar que a API responde **202 Accepted**: a nota é gravada e o evento `grade.posted` vai para o RabbitMQ. O cálculo da **média ponderada** acontece de forma **assíncrona** no consumidor `academic.grade-average`. Resultado: (9×2 + 6×1) / 3 = **8,0**.
-   - Atenção: o selo "Média" no topo da tela é calculado no navegador e mistura todas as disciplinas da matrícula. Ele não é a média assíncrona. Para mostrar a média calculada pelo backend, use o terminal (troque `ID` pelo ID do aluno):
+### 3.7 Portal da família, calendário, relatórios e importação (escolha 2 ou 3)
 
-     ```bash
-     curl -s -H "Authorization: Bearer $TOKEN" "localhost:8080/api/academic/students/ID/average?subject=Matem%C3%A1tica"
-     ```
-
-     O `$TOKEN` é obtido como na seção 4.2.
-4. **Editar** uma nota e **Excluir** outra (com confirmação). A média é recalculada.
-5. Voltar em **Alunos** e **Excluir** o `Aluno Demonstração` para fechar o ciclo do CRUD.
-
-### 3.7 Frequência
-
-Menu **Frequência**:
-
-1. **Resumo de frequência**: informar a turma `1` e consultar. Mostra presentes, ausentes, atrasos e o percentual da semana passada.
-2. **Registro em lote**: turma `1`, data `hoje`, IDs dos alunos `1, 2, 3, 4`, registro `Presente` → **Registrar frequência**.
-
-### 3.8 RabbitMQ por dentro
-
-No painel http://localhost:15672:
-
-- **Exchanges** → `distrischool.events` (topic): todos os eventos passam por ela.
-- **Queues** → `notification.events`, `academic.grade-average`, as filas `.retry` (TTL de 5 s) e `distrischool.dlq`. Mostrar o gráfico de mensagens processadas.
+- **Portal:** como `responsavel.paula@`, ver Lucas e Sofia, com notas, frequência e histórico. A falta do passo 3.6 aparece em **Notificações** e como e-mail no Mailpit.
+- **Calendário:** o mês com feriado e o resumo de dias letivos. Como admin, **Importar feriados nacionais**.
+- **Relatórios:** alunos em risco, frequência filtrada por turma e "abaixo de 75%", e o relatório de professores, exportado em PDF. Como `prof.ana@`, a professora só vê o próprio relatório.
+- *Extra:* **Importação por Excel**: baixar o modelo e rodar "Validar (simulação)".
 
 ---
 
-## 4. Semanas 5-6: resiliência e notificações (8 min)
+## 4. Mensageria e resiliência (5 min)
 
 ### 4.1 Notificações em tempo real (WebSocket)
 
-1. Na **janela anônima** (professora Ana), abrir **Notificações**.
-2. Na janela do **admin**, lançar uma nota (seção 3.6) ou criar uma alocação.
-3. A notificação aparece **na hora** na janela da professora, sem recarregar a página, e o contador do menu sobe.
-4. Explicar o fluxo: o serviço grava o evento na **outbox** (mesma transação do dado). O relay publica no RabbitMQ, o `notification-service` consome e grava, e o aviso chega ao navegador pelo **WebSocket** `/ws/notifications`.
-5. Mostrar o **filtro por perfil**: a professora recebe eventos de sala de aula (notas, frequência, alocações), mas não recebe "aluno criado", que só a equipe administrativa vê.
+1. Na janela da **professora Ana**, abrir **Notificações**.
+2. Na janela do **admin**, lançar uma nota ou criar uma alocação.
+3. A notificação aparece **na hora** na janela da professora, sem recarregar, e o contador do menu sobe.
+4. O fluxo: o serviço grava o evento na **outbox**, na mesma transação do dado. O relay publica no RabbitMQ, o `notification-service` consome, e o aviso chega pelo WebSocket. Cada perfil só recebe os eventos que lhe dizem respeito.
 
 ### 4.2 Circuit Breaker no gateway
-
-No terminal (use um token de admin):
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8080/api/auth/login -H 'content-type: application/json' \
   -d '{"email":"admin@distrischool.com","password":"admin123"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
-
 docker compose stop student-service
-
 for i in 1 2 3 4 5 6 7; do
   curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" -H "Authorization: Bearer $TOKEN" localhost:8080/api/students
 done
 ```
 
-O que acontece:
+- As 5 primeiras chamadas dão 503 depois de cerca de 5 s cada. Com 5 falhas, o circuito **abre**, e da 6ª em diante o 503 é **imediato**, com `Retry-After`.
+- Recarregue a **Visão geral**: o `student-service` aparece como **DOWN · Circuito aberto**, e as outras telas continuam funcionando. **A falha fica isolada.**
+- Recuperação: `docker compose start student-service`, esperar uns 12 s e repetir uma chamada (200). Estados: **CLOSED → OPEN → HALF_OPEN → CLOSED**.
 
-- As **5 primeiras** chamadas retornam 503 depois de ~5 s cada, tentando alcançar o serviço.
-- Com 5 falhas, o circuito **abre**. Da 6ª em diante, o 503 é **imediato (~5 ms)**, com o header `Retry-After: 10`, e o gateway nem tenta chamar o serviço.
-- No frontend, **recarregue** a **Visão geral** (ela não se atualiza sozinha). O card `student-service` mostra **DOWN · Circuito aberto**. Outras telas, como Funcionários e Turmas, continuam funcionando: **a falha fica isolada**.
+### 4.3 Outbox: nenhum evento se perde (*extra*)
 
-Recuperação:
+`docker compose stop rabbitmq`, cadastrar um aluno (funciona, 201) e mostrar o evento guardado em `outbox_events`. `docker compose start rabbitmq`: o relay envia e a notificação aparece.
 
-```bash
-docker compose start student-service
-sleep 12
-curl -s localhost:8080/health/services     # UP / HALF_OPEN: aguardando uma requisição de teste
-curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $TOKEN" localhost:8080/api/students   # 200
-curl -s localhost:8080/health/services     # UP / CLOSED
-```
+### 4.4 Teste de caos (*extra*)
 
-Explicar os estados **CLOSED → OPEN → HALF_OPEN → CLOSED**.
-
-### 4.3 Outbox: nenhum evento se perde com o RabbitMQ fora
-
-```bash
-docker compose stop rabbitmq
-```
-
-1. No frontend, cadastrar um aluno. **Funciona normalmente (201)**.
-2. Explicar que o evento ficou guardado na tabela `outbox_events`, na mesma transação do cadastro.
-
-   ```bash
-   docker compose exec postgres psql -U postgres -d students_db -c "select type, created_at from outbox_events;"
-   ```
-
-3. `docker compose start rabbitmq`. Em poucos segundos, o relay envia o evento e a notificação aparece.
-
-### 4.4 Teste de caos automatizado (fechamento técnico)
-
-```bash
-bash scripts/chaos-test.sh
-```
-
-Roda em ~1 min e imprime `PASS` para: filas com dead-letter, Circuit Breaker abrindo (503 imediato), recuperação após religar o serviço, outbox com RabbitMQ parado, fila durável com o serviço de notificações parado e mensagem inválida desviada para a **DLQ**. No final, mostrar a mensagem na fila `distrischool.dlq` no painel do RabbitMQ.
+`bash scripts/chaos-test.sh` roda em cerca de 1 min e imprime `PASS` para dead-letter, Circuit Breaker, recuperação, outbox, fila durável e desvio de mensagem inválida para a **DLQ**.
 
 ---
 
-## 4b. Funcionalidades complementares (8 min)
+## 5. Segurança e LGPD (3 min)
 
-Deixe o Mailpit aberto em http://localhost:8025: os e-mails aparecem lá na hora.
+O mapa completo, artigo por artigo, está em `docs/lgpd.md`.
 
-1. **Recuperação de senha e verificação de e-mail:** em uma janela anônima, crie uma conta em "Cadastre-se". Mostre o e-mail de confirmação no Mailpit e clique no link. Depois, em "Esqueci minha senha", mostre o link de redefinição chegando.
-2. **Alunos:** mostre a paginação, exporte em CSV e PDF e abra a "Ficha" de Lucas. Nela estão os responsáveis, o upload de um PDF em Documentos e o Histórico acadêmico (baixe o PDF).
-3. **Calendário:** abra o mês com feriado e mostre o resumo de dias letivos. Como admin, use "Importar feriados nacionais" de outro ano.
-4. **Importação por Excel:** em Importação, baixe o modelo, rode "Validar (simulação)" e mostre o resultado por linha.
-5. **Chamada por QR code:** como `prof.ana@`, em Frequência, abra a chamada do 6º Ano A e mostre o QR. Em outra janela, como `aluno.lucas@`, abra o link do QR (ou cole o código em `/checkin`): a presença aparece na lista do professor. Encerre a chamada marcando ausentes.
-6. **Notificações para pais:** entre como `responsavel.paula@`. O portal mostra Lucas e Sofia, e a falta registrada no passo anterior aparece em Notificações e como e-mail no Mailpit.
-7. **Relatórios:** como admin, mostre a Visão geral (alunos em risco), o relatório de Frequência filtrado por turma e "abaixo de 75%", e o de Professores. Exporte um deles em PDF. Como `prof.ana@`, mostre que a professora só vê o próprio desempenho.
+1. **Consentimento:** em `/register`, mostrar a caixa "Li e aceito a Política de Privacidade" e abrir a página **/privacidade**. Sem o aceite, a conta não é criada.
+2. **Minimização:** como **professora Ana**, abrir a ficha de um aluno. Telefone e e-mail aparecem mascarados, sem endereço nem data de nascimento, com o aviso de dados minimizados.
+3. **Registro de acessos:** como **admin**, abrir a mesma ficha, aba **Registro de acessos**. A consulta da professora está lá, com quem fez e quando. Em **Registro LGPD**, aparecem também as exportações.
+4. **Anonimização distribuída:** na ficha de **Valentina Araújo**, **Anonimizar (LGPD)**. Não use Lucas nem Sofia: eles aparecem no portal da família, e a anonimização não tem volta. O cadastro deixa de identificar o aluno, e o evento `student.anonymized` apaga a cópia dos contatos e reescreve os avisos antigos no serviço de notificações (conferir em **Notificações**).
+5. **Direitos do titular:** como `aluno.lucas@`, abrir **Privacidade**, **Baixar meus dados (JSON)** e mostrar a opção **Excluir minha conta**. Não exclua de fato, ou o login da demonstração se perde.
+6. Fechar com o resto da segurança: senhas com **bcrypt**, **JWT** com validade de 2 h, **rate limit**, cabeçalhos de segurança (**helmet**) e **HTTPS** em produção.
 
-## 5. Encerramento (1 min)
+---
 
-Resumo do entregue:
+## 6. Desempenho, escalabilidade e monitoramento (3 min)
+
+1. **Grafana** (http://localhost:3030): o dashboard já provisionado mostra requisições por segundo, latência p95, estado dos circuitos, fila da outbox, mensagens do RabbitMQ e conexões do PostgreSQL. O Prometheus coleta `/metrics` de todos os serviços, e as regras de alerta já estão carregadas.
+2. **Teste de carga (JMeter):** mostrar os resultados de `docs/testes-de-carga.md`:
+
+   | | Carga (50 usuários) | Estresse (200 usuários) |
+   |---|---|---|
+   | Vazão | 45,5 req/s | 198,4 req/s |
+   | Erros | 0% | 0% |
+   | p95 | **41 ms** | 2,8 s |
+
+   - Com uso normal, a resposta fica muito abaixo dos 2 s exigidos.
+   - No estresse, o gargalo é a CPU do gateway e do acadêmico (um processo Node cada). Banco e RabbitMQ ficam com folga.
+   - A saída é **escalar esses serviços horizontalmente**: eles não guardam estado, e os manifests de Kubernetes permitem aumentar as réplicas.
+3. *Extra, ao vivo:* `GENERAL_RATE_LIMIT=1000000 docker compose up -d api-gateway && ./scripts/load-test.sh rapido` (30 s). O script marca o início e o fim do teste no Grafana. No fim, volte o limite: `docker compose up -d api-gateway`.
+
+---
+
+## 7. Produção e UX responsiva (2 min)
+
+1. Abrir **https://schoolflow-smoky.vercel.app**, com o login de admin já feito. Mostrar o cadeado do HTTPS e a **Visão geral** com os serviços **UP no Azure**.
+2. A arquitetura de produção:
+   - frontend na **Vercel**;
+   - backend numa VM do **Azure for Students** com o mesmo Docker Compose;
+   - **Caddy** na frente, com HTTPS automático do Let's Encrypt;
+   - só as portas 80 e 443 abertas; banco, RabbitMQ e Prometheus na rede interna;
+   - Grafana de produção em `/grafana/`.
+3. **UX:** abrir no **celular** (ou no modo dispositivo do navegador):
+   - o menu vira um botão;
+   - as listas aparecem antes dos formulários, com o botão **+ Novo registro**;
+   - as tabelas rolam na horizontal sem quebrar a página;
+   - o portal da família foi pensado para celular.
+
+---
+
+## 8. Qualidade e engenharia (1 min)
+
+Mostrar a aba **Actions** do GitHub com um pipeline verde. A cada pull request, o CI roda:
+
+- testes unitários dos 7 serviços backend;
+- validação das migrations do Flyway;
+- build do frontend;
+- teste de integração com o Compose inteiro (seed, teste de ponta a ponta, monitoramento e smoke test);
+- verificação do padrão de commits (Conventional Commits).
+
+Cada serviço segue as mesmas camadas: rotas → controllers → services → repositories, com validação de entrada e erros padronizados.
+
+---
+
+## 9. Encerramento (1 min)
 
 | Semanas | Entregue |
 |---|---|
-| 1-2 | Serviços de usuários (JWT e perfis), alunos e funcionários; Docker Compose e manifests Kubernetes |
+| 1-2 | Usuários (JWT e perfis), alunos e funcionários; Docker Compose e manifests de Kubernetes |
 | 3-4 | API Gateway (roteamento, autenticação, rate limit, health), RabbitMQ, serviços administrativo e acadêmico, frontend React |
-| 5-6 | Circuit Breaker, retry com fila de espera, outbox transacional, DLQ, notificações assíncronas e em tempo real por WebSocket |
+| 5-6 | Circuit Breaker, retry com fila de espera, outbox transacional, DLQ, notificações em tempo real por WebSocket |
+| 7-8 | CI/CD com GitHub Actions, migrations com Flyway, Prometheus e Grafana com alertas, testes de carga com JMeter, LGPD, revisão responsiva e deploy em produção (Azure + Vercel) |
 
-Próximos passos (semanas 7-8): CI/CD com GitHub Actions, Prometheus/Grafana, testes de carga, documentação final e vídeo.
+---
+
+## Perguntas prováveis
+
+| Pergunta | Resposta curta |
+|---|---|
+| A arquitetura pedia Kafka. Por que RabbitMQ? | Use a resposta combinada com o professor. Se não houver: o padrão é o mesmo (produção e consumo de eventos como `student.created`, um broker entre os serviços). O RabbitMQ atende o volume de uma escola com menos infraestrutura, e a outbox isola a publicação, o que deixaria trocar o broker sem mexer nas regras de negócio |
+| O sistema atende várias escolas? | Hoje é uma escola por instalação. Para várias, o caminho é um `school_id` no token e nas tabelas, com filtro em cada serviço |
+| E se um serviço cair? | O Circuit Breaker isola a falha (seção 4.2), e a outbox guarda os eventos até o broker voltar (4.3) |
+| Como escala para milhares de alunos? | Busca com índice trigram e paginação no banco. Serviços sem estado, que escalam com mais réplicas. O teste de carga mostrou o gargalo (seção 6) |
+| Onde fica a regra de conflito de horário? | No `administrative-service`, na criação da alocação. Ela vale para professor, turma e sala |
+| Como garantem que não há regressão? | O CI roda testes unitários, migrations, integração com o Compose inteiro e smoke test em cada pull request (seção 8) |
 
 ---
 
@@ -248,7 +278,9 @@ Próximos passos (semanas 7-8): CI/CD com GitHub Actions, Prometheus/Grafana, te
 
 | Problema | Ação |
 |---|---|
-| Tela vazia ou erro de rede | `docker compose ps`; se algum serviço estiver parado, `docker compose up -d` |
+| Tela vazia ou erro de rede (local) | `docker compose ps`; se algum serviço estiver parado, `docker compose up -d` |
 | Login bloqueado (429) | Rate limit de login: aguarde 1 minuto |
-| Circuito ainda OPEN após religar | Aguarde ~10 s (tempo de reset) e repita a chamada |
-| Precisa reiniciar do zero | `docker compose down -v && docker compose up -d --build && node scripts/seed-demo.js` (**apaga todos os dados locais**) |
+| Circuito ainda OPEN depois de religar | Aguarde cerca de 10 s (tempo de reset) e repita a chamada |
+| Produção fora do ar | `az vm start -g schoolflow-prod -n schoolflow-vm` e aguarde uns 2 min. Se não voltar, faça a parte 7 no ambiente local e mostre só o pipeline e a arquitetura |
+| Internet ruim no local da apresentação | Faça tudo no ambiente local. A seção 7 vira os slides da arquitetura de produção |
+| Precisa reiniciar do zero (local) | `docker compose down -v && docker compose up -d --build && node scripts/seed-demo.js` (**apaga todos os dados locais**) |
