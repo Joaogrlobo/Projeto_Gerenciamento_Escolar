@@ -66,6 +66,27 @@ jobs:
             node --check "$file"
           done
 
+  # Configurações do monitoramento e manifests do Kubernetes, sem subir nada.
+  monitoring-config:
+    name: Monitoramento e manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Módulo de métricas igual em todos os serviços
+        run: |
+          copies="$(md5sum services/*/src/observability/metrics.js | awk '{print $1}' | sort -u | wc -l)"
+          [ "$copies" = 1 ] || { md5sum services/*/src/observability/metrics.js; echo "As cópias de metrics.js divergiram" >&2; exit 1; }
+      - name: Configuração e alertas do Prometheus (promtool)
+        run: |
+          promtool() { docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 "$@"; }
+          promtool check config prometheus.yml
+          promtool check config prometheus-k8s.yml
+          promtool test rules alerts.test.yml
+      - name: Dashboard do Grafana é JSON válido
+        run: jq -e '.uid == "distrischool" and (.panels | length > 0)' infra/grafana/dashboards/distrischool.json
+      - name: Manifests do Kubernetes (kubeconform)
+        run: docker run --rm -v "$PWD/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:v0.6.7 -summary -strict -ignore-filename-pattern template /k8s
+
   # 3) O frontend precisa compilar.
   frontend-build:
     name: Frontend (build)
@@ -108,7 +129,7 @@ jobs:
   # 5) Ambiente completo com Docker Compose e testes de integração pelo gateway.
   integration:
     name: Integração (Compose + smoke)
-    needs: [unit-tests, scripts, frontend-build, migrations]
+    needs: [unit-tests, scripts, monitoring-config, frontend-build, migrations]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -135,6 +156,9 @@ jobs:
       # Antes do smoke test: ele esgota o limite de tentativas de login no fim.
       - name: Teste de ponta a ponta (segurança, conta, alunos, portal, QR, notificações, relatórios)
         run: node scripts/e2e-test.js
+      # Depois do teste de ponta a ponta: as métricas de cada painel já têm dados.
+      - name: Monitoramento (Prometheus e Grafana)
+        run: ./scripts/ci/check-monitoring.sh
       - name: Smoke test geral
         shell: pwsh
         run: ./scripts/smoke-test.ps1
