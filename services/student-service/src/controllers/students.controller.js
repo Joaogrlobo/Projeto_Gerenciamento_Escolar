@@ -1,8 +1,23 @@
 // Adaptador HTTP dos endpoints de alunos.
 const studentsService = require('../services/students.service');
+const { contentDisposition } = require('../utils/format');
 
 async function list(req, res) {
-    res.json(await studentsService.listStudents(req.query.q));
+    res.json(await studentsService.listStudents(req.query));
+}
+
+async function exportFile(req, res) {
+    const { filename, contentType, body } = await studentsService.exportStudents(req.query);
+    res.set({
+        'Content-Type': contentType,
+        'Content-Disposition': contentDisposition(filename),
+        'Cache-Control': 'no-store'
+    });
+    res.send(body);
+}
+
+async function mine(req, res) {
+    res.json(await studentsService.listMyStudents(req.user));
 }
 
 async function get(req, res) {
@@ -22,4 +37,4 @@ async function remove(req, res) {
     res.status(204).end();
 }
 
-module.exports = { list, get, create, update, remove };
+module.exports = { list, exportFile, mine, get, create, update, remove };
