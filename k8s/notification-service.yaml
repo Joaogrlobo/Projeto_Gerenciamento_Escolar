@@ -5,13 +5,15 @@ spec:
   replicas: 2
   selector: { matchLabels: { app: notification-service } }
   template:
-    metadata: { labels: { app: notification-service } }
+    metadata:
+      labels: { app: notification-service }
+      annotations: { prometheus.io/scrape: "true" }
     spec:
       containers:
         - name: notification-service
           image: distrischool/notification-service:0.4
           imagePullPolicy: Never
-          ports: [{ containerPort: 3006 }]
+          ports: [{ containerPort: 3006 }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: PORT, value: "3006" }
             - name: POSTGRES_USER

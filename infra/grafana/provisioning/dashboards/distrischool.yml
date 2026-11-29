@@ -1,0 +1,10 @@
+# Carrega os dashboards de infra/grafana/dashboards. Alterações feitas pela tela não sobrevivem
+# a um restart: edite o JSON (ou exporte pela tela e substitua o arquivo).
+apiVersion: 1
+providers:
+  - name: distrischool
+    folder: DistriSchool
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/dashboards
