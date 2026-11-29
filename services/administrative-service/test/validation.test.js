@@ -83,6 +83,8 @@ test('schema uses class year for allocations and includes the required constrain
     assert.match(schema, /UNIQUE\(name, school_year\)/);
     assert.match(schema, /weekday BETWEEN 1 AND 5/);
     assert.match(schema, /room VARCHAR\(80\),/);
-    assert.doesNotMatch(schema, /grade VARCHAR|school_year VARCHAR|code VARCHAR|description TEXT/);
+    // calendar_events tem description TEXT por contrato; as tabelas acadêmicas não.
+    const withoutCalendar = schema.replace(/CREATE TABLE IF NOT EXISTS calendar_events \([\s\S]*?\n\);/, '');
+    assert.doesNotMatch(withoutCalendar, /grade VARCHAR|school_year VARCHAR|code VARCHAR|description TEXT/);
     assert.doesNotMatch(schema.match(/CREATE TABLE IF NOT EXISTS allocations \([\s\S]*?\n\);/)[0], /school_year/);
 });

@@ -1,3 +1,4 @@
+// Acesso à tabela de turmas.
 const { pool } = require('../config/db');
 
 async function list() {
@@ -7,6 +8,14 @@ async function list() {
 
 async function findById(id) {
     const { rows } = await pool.query('SELECT * FROM classes WHERE id=$1', [id]);
+    return rows[0];
+}
+
+async function findByNameAndYear(name, schoolYear) {
+    const { rows } = await pool.query(
+        'SELECT * FROM classes WHERE lower(name)=lower($1) AND school_year=$2 ORDER BY id LIMIT 1',
+        [name, schoolYear]
+    );
     return rows[0];
 }
 
@@ -45,4 +54,4 @@ async function schedule(id) {
     return rows;
 }
 
-module.exports = { list, findById, create, update, remove, schedule };
+module.exports = { list, findById, findByNameAndYear, create, update, remove, schedule };

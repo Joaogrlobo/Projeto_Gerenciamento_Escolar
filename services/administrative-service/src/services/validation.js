@@ -1,4 +1,7 @@
+// Funções de validação compartilhadas pelos serviços.
 const { BadRequestError } = require('../errors/AppError');
+
+const MAX_ID = 2147483647;
 
 function requireObject(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -8,7 +11,7 @@ function requireObject(value) {
 
 function requireId(value, label = 'id') {
     const id = Number(value);
-    if (!Number.isSafeInteger(id) || id < 1) {
+    if (!Number.isSafeInteger(id) || id < 1 || id > MAX_ID) {
         throw new BadRequestError(`${label} deve ser um inteiro positivo`);
     }
     return id;
@@ -53,7 +56,22 @@ function requireTime(value, label) {
     return value.length === 5 ? `${value}:00` : value;
 }
 
+// Data no formato AAAA-MM-DD que exista no calendário gregoriano.
+function isValidDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function requireDate(value, label) {
+    if (!isValidDate(value)) throw new BadRequestError(`${label} deve ser uma data válida no formato AAAA-MM-DD`);
+    return value;
+}
+
 module.exports = {
+    MAX_ID,
+    isValidDate,
+    requireDate,
     requireObject,
     requireId,
     requireText,

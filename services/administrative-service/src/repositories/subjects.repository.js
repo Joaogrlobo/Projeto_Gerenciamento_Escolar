@@ -1,3 +1,4 @@
+// Acesso à tabela de disciplinas.
 const { pool } = require('../config/db');
 
 async function list() {
@@ -7,6 +8,14 @@ async function list() {
 
 async function findById(id) {
     const { rows } = await pool.query('SELECT * FROM subjects WHERE id=$1', [id]);
+    return rows[0];
+}
+
+async function findByName(name) {
+    const { rows } = await pool.query(
+        'SELECT * FROM subjects WHERE lower(name)=lower($1) ORDER BY id LIMIT 1',
+        [name]
+    );
     return rows[0];
 }
 
@@ -32,4 +41,4 @@ async function remove(id, database = pool) {
     return database.query('DELETE FROM subjects WHERE id=$1', [id]);
 }
 
-module.exports = { list, findById, create, update, remove };
+module.exports = { list, findById, findByName, create, update, remove };

@@ -1,3 +1,4 @@
+// Regras das alocações: validação, professor via staff-service e conflitos de horário.
 const allocationsRepository = require('../repositories/allocations.repository');
 const classesRepository = require('../repositories/classes.repository');
 const subjectsRepository = require('../repositories/subjects.repository');
@@ -74,10 +75,46 @@ async function listAllocations(query) {
     return allocationsRepository.list(filters);
 }
 
-async function createAllocation(input, authorization) {
+// Validação completa de POST /allocations, sem gravar: referências, professor ativo e conflitos.
+async function prepareAllocation(input, authorization) {
     const item = validateAllocation(input);
     await ensureReferences(item);
     await teachersService.ensureTeacher(item.teacher_id, authorization, { requireActive: true });
+    return item;
+}
+
+// Mesmas regras de POST /allocations sem gravar. Na simulação de importação a turma ou a
+// disciplina podem ainda não existir (serão criadas pela mesma planilha): nesse caso só
+// professor e sala podem conflitar no banco, comparando pelo ano letivo informado.
+async function checkAllocation(input, authorization, { classExists = true, subjectExists = true, schoolYear } = {}) {
+    if (classExists && subjectExists) {
+        const item = await prepareAllocation(input, authorization);
+        await validateNoConflicts(item);
+        return item;
+    }
+    const item = validateAllocation(input);
+    if (classExists && !await classesRepository.findById(item.class_id)) {
+        throw new NotFoundError('turma não encontrada');
+    }
+    if (subjectExists && !await subjectsRepository.findById(item.subject_id)) {
+        throw new NotFoundError('disciplina não encontrada');
+    }
+    await teachersService.ensureTeacher(item.teacher_id, authorization, { requireActive: true });
+    if (classExists) {
+        await validateNoConflicts(item);
+        return item;
+    }
+    for (const resource of ['teacher', 'room']) {
+        if (resource === 'room' && item.room == null) continue;
+        if (await allocationsRepository.findScheduleConflictInYear(item, resource, schoolYear)) {
+            throw new ConflictError(CONFLICT_MESSAGES[resource]);
+        }
+    }
+    return item;
+}
+
+async function createAllocation(input, authorization) {
+    const item = await prepareAllocation(input, authorization);
     const created = await allocationsRepository.withScheduleLock(async database => {
         await validateNoConflicts(item, database);
         const allocation = await allocationsRepository.create(item, database);
@@ -118,6 +155,8 @@ async function getTeacherSchedule(idValue, authorization) {
 module.exports = {
     listAllocations,
     createAllocation,
+    checkAllocation,
+    CONFLICT_MESSAGES,
     deleteAllocation,
     getTeacherSchedule,
     validateAllocation

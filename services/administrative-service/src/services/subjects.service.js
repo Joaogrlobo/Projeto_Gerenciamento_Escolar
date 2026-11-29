@@ -1,3 +1,4 @@
+// Regras de negócio das disciplinas.
 const repository = require('../repositories/subjects.repository');
 const { BadRequestError, NotFoundError } = require('../errors/AppError');
 const { requireId, requireObject, requireText } = require('./validation');
