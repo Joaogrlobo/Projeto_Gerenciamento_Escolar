@@ -59,7 +59,7 @@ jobs:
       - run: node --test scripts/seed-users.test.js
       - name: Sintaxe dos scripts bash e Node
         run: |
-          for file in scripts/*.sh scripts/ci/*.sh infra/flyway/*.sh; do
+          for file in scripts/*.sh scripts/ci/*.sh scripts/deploy/*.sh infra/flyway/*.sh; do
             bash -n "$file"
           done
           for file in scripts/*.js; do
