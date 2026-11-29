@@ -159,6 +159,10 @@ jobs:
       # Depois do teste de ponta a ponta: as métricas de cada painel já têm dados.
       - name: Monitoramento (Prometheus e Grafana)
         run: ./scripts/ci/check-monitoring.sh
+      # O gateway limita 300 requisições e 20 logins por minuto por IP; o seed e o teste de ponta a
+      # ponta acabaram de gastar esse limite. Espera a janela zerar para o smoke test não levar 429.
+      - name: Aguardar a janela do limite de requisições
+        run: sleep 65
       - name: Smoke test geral
         shell: pwsh
         run: ./scripts/smoke-test.ps1
@@ -181,4 +185,4 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: wagoid/action-conventional-commits@v6
+      - uses: webiny/action-conventional-commits@v1.3.0
