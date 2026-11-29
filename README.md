@@ -268,6 +268,7 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 - [Contratos da API, endpoints e perfis](docs/api.md)
 - [RabbitMQ, filas e eventos](docs/mensageria.md)
 - [Testes de carga: cenários, resultados e gargalos](docs/testes-de-carga.md)
+- [LGPD: como o sistema atende à lei](docs/lgpd.md)
 
 ## Estrutura
 

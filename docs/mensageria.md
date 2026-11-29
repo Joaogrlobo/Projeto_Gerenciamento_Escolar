@@ -38,8 +38,8 @@ tabela outbox_events ── relay (a cada 1 s) ──► exchange distrischool.e
 
 | Serviço | Eventos |
 |---|---|
-| `user-service` | `user.registered`, `user.logged` |
-| `student-service` | `student.created`, `student.updated`, `student.deleted`, `student.contacts_updated` |
+| `user-service` | `user.registered`, `user.logged`, `user.anonymized` |
+| `student-service` | `student.created`, `student.updated`, `student.deleted`, `student.contacts_updated`, `student.anonymized` |
 | `staff-service` | `employee.created`, `employee.updated`, `employee.deleted` |
 | `administrative-service` | `class.created`, `teacher.assigned`, `schedule.updated`, `calendar.updated` |
 | `academic-service` | `grade.posted`, `grade.updated`, `grade.deleted`, `attendance.recorded`, `enrollment.created`, `enrollment.status_changed`, `average.calculated` |
