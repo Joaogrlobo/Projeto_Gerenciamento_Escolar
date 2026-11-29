@@ -105,11 +105,40 @@ A porta 587 usa STARTTLS automaticamente. O Gmail também funciona (`smtp.gmail.
 
 **Login com Google.** No [Google Cloud Console](https://console.cloud.google.com/apis/credentials), crie um "ID do cliente OAuth" do tipo aplicativo da Web, com o URI de redirecionamento `https://<PUBLIC_HOST>/api/auth/oauth/google/callback`. Coloque `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env.prod` e rode `deploy.sh --no-pull`.
 
+## Passo 5: deploy contínuo
+
+Com o passo 3 feito, ligue a atualização automática **uma vez**, na VM:
+
+```bash
+cd ~/schoolflow
+scripts/deploy/install-auto-deploy.sh
+```
+
+A partir daí, todo merge na `main` chega à produção sem ninguém entrar na VM:
+
+```text
+merge na main ──> GitHub Actions roda o CI ──> CI verde?
+                                                 ├─ sim: em até 5 min a VM baixa o commit e roda o deploy.sh
+                                                 └─ não: a VM não publica e registra o motivo no log
+```
+
+- **Como funciona:** um timer do systemd roda `scripts/deploy/auto-deploy.sh` a cada 5 minutos. O script faz `git fetch` e, se há commit novo, consulta na API pública do GitHub o resultado do workflow **CI** naquele commit. Com sucesso, atualiza o código e roda `deploy.sh --no-pull`, que reconstrói as imagens, aplica as migrations e confere o `/health/services` pelo HTTPS. Com o CI ainda rodando, espera a próxima rodada. Com falha, não publica.
+- **Por que a VM busca, e não o GitHub empurra:** o GitHub não precisa de chave SSH nem de secrets do repositório, e o SSH da VM continua liberado só para o IP do administrador. Um runner do GitHub Actions nem conseguiria entrar.
+- **Frontend:** a Vercel republica sozinha a cada push quando o app da Vercel está instalado na conta dona do repositório. Sem isso, preencha `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` no `.env.prod` (instruções no `.env.prod.example`): quando um commit muda `services/frontend/`, a VM publica na Vercel depois do backend.
+- **Se um deploy falhar** (por exemplo, o build quebrou na VM), o código fica atualizado mas o deploy não roda de novo sozinho. Veja o log, corrija e rode `scripts/deploy/deploy.sh --no-pull`.
+
+| Tarefa | Comando (na VM) |
+|---|---|
+| Ver o que o deploy automático fez | `journalctl -u schoolflow-deploy -f` |
+| Próxima verificação | `systemctl list-timers schoolflow-deploy.timer` |
+| Verificar agora, sem esperar | `sudo systemctl start schoolflow-deploy` |
+| Desligar | `scripts/deploy/install-auto-deploy.sh --remove` |
+
 ## Operação
 
 | Tarefa | Comando (na VM, dentro de `~/schoolflow`) |
 |---|---|
-| Atualizar para o código mais novo da `main` | `scripts/deploy/deploy.sh` |
+| Atualizar para o código mais novo da `main` | Automático com o passo 5. À mão: `scripts/deploy/deploy.sh` |
 | Ver os logs | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs -f api-gateway` |
 | Estado dos containers | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps` |
 | Backup dos bancos | `scripts/deploy/backup-db.sh`. Para agendar, veja o cabeçalho do script (cron diário, guarda 7 cópias) |

@@ -67,6 +67,8 @@ Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (profes
 
 O backend roda numa VM do Azure com este mesmo Compose, mais `docker-compose.prod.yml`: só o Caddy fica exposto, com HTTPS automático, Grafana em `/grafana/` e Mailpit em `/mailpit/`. O frontend fica na Vercel. O passo a passo completo, com criação da VM, variáveis, operação e custos, está em [docs/deploy.md](docs/deploy.md).
 
+**Deploy contínuo:** depois de ligado (`scripts/deploy/install-auto-deploy.sh`, uma vez na VM), cada merge na `main` com o CI verde entra no ar sozinho em até 5 minutos. A VM confere a `main` a cada 5 minutos, vê na API do GitHub se o workflow CI passou naquele commit e roda o `deploy.sh`. Se o CI falhou, nada é publicado. O frontend também é republicado na Vercel quando muda, se o token da Vercel estiver no `.env.prod`. Detalhes no [passo 5 do docs/deploy.md](docs/deploy.md#passo-5-deploy-contínuo).
+
 ## Kubernetes (Minikube)
 
 Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ, o Job de migrations, os oito serviços de aplicação, o Prometheus, o Grafana e o `postgres-exporter`. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos nesta ordem. O Job `db-migrate` (Flyway) precisa terminar **antes** dos serviços, porque eles não criam mais tabelas ao iniciar:
@@ -250,7 +252,7 @@ O workflow `.github/workflows/ci.yml` roda em todo pull request e em cada push n
 | Integração | Compose completo, dados de demonstração, teste de ponta a ponta, `check-monitoring.sh` e `smoke-test.ps1` |
 | Padrão de commits | Conventional Commits (`feat:`, `fix:`, `docs:`...) nos pull requests |
 
-O teste de carga (`.github/workflows/load-test.yml`) roda só manualmente (Actions > Teste de carga > Run workflow), com o perfil escolhido, e anexa o relatório do JMeter à execução. O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
+O teste de carga (`.github/workflows/load-test.yml`) roda só manualmente (Actions > Teste de carga > Run workflow), com o perfil escolhido, e anexa o relatório do JMeter à execução. O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. A entrega em produção é o deploy contínuo descrito em [Produção](#produção-azure-for-students--vercel): com o CI verde na `main`, a VM se atualiza sozinha. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
 
 ## Atualizando um ambiente já existente
 
@@ -323,4 +325,4 @@ Cada serviço de domínio mantém seu próprio banco de dados e expõe endpoints
 
 - **Entrega 2 (E2):** API Gateway, serviços acadêmico e administrativo, mensageria RabbitMQ, notificações e frontend básico.
 - **Entrega 3 (E3, implementada):** Circuit Breaker, retentativas, outbox transacional, DLQ e notificações em tempo real por WebSocket.
-- **Entrega 4 (E4):** CI com GitHub Actions, migrations com Flyway, monitoramento com Prometheus e Grafana e testes de carga com JMeter (implementados), deploy contínuo, documentação final e vídeo de apresentação.
+- **Entrega 4 (E4):** CI com GitHub Actions, migrations com Flyway, monitoramento com Prometheus e Grafana, testes de carga com JMeter, teste de caos, LGPD e deploy em produção (Azure + Vercel) com deploy contínuo (implementados); documentação final e vídeo de apresentação.
