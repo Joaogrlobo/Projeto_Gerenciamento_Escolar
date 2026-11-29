@@ -8,7 +8,11 @@ const SHORTCUTS = [
   { to: '/students', title: 'Alunos', text: 'Consultar cadastros de alunos.', textWrite: 'Consultar e atualizar cadastros.', area: 'students' },
   { to: '/employees', title: 'Funcionários', text: 'Visualizar equipe escolar.' },
   { to: '/classes', title: 'Turmas e disciplinas', text: 'Gerenciar estrutura acadêmica.' },
-  { to: '/attendance', title: 'Frequência', text: 'Consultar resumo de frequência.', textWrite: 'Registrar presenças e ausências.', area: 'attendance' },
+  { to: '/attendance', title: 'Frequência', text: 'Consultar resumo de frequência.', textWrite: 'Registrar presenças e abrir chamada por QR code.', area: 'attendance' },
+  { to: '/reports', title: 'Relatórios', text: 'Frequência e desempenho das suas turmas.', textWrite: 'Indicadores, alunos em risco e exportações.', area: 'reportsOverview' },
+  { to: '/calendar', title: 'Calendário', text: 'Feriados, provas e eventos do ano letivo.', textWrite: 'Planejar o ano letivo e importar feriados.', area: 'calendar' },
+  { to: '/import', title: 'Importação', text: 'Carregar turmas, disciplinas e horários por planilha.' },
+  { to: '/notifications', title: 'Notificações', text: 'Acompanhar os eventos do sistema em tempo real.' },
 ];
 
 export default function DashboardPage() {

@@ -36,22 +36,37 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('school:unauthorized', handleUnauthorized);
   }, [logout]);
 
+  // Guarda um token já emitido (login, OAuth ou refresh) como sessão atual.
+  const acceptToken = useCallback((token) => {
+    const payload = token ? decodePayload(token) : null;
+    if (!payload) throw new Error('A resposta de autenticação não contém um token válido.');
+    localStorage.setItem(TOKEN_KEY, token);
+    setSession({ token, user: payload });
+    return payload;
+  }, []);
+
   const authenticate = useCallback(async (endpoint, values) => {
     const response = await http.post(endpoint, values);
-    const token = response?.token || response?.accessToken || response?.access_token;
-    if (!token) throw new Error('A resposta de autenticação não contém um token válido.');
-    localStorage.setItem(TOKEN_KEY, token);
-    setSession({ token, user: decodePayload(token) });
-  }, []);
+    return acceptToken(response?.token || response?.accessToken || response?.access_token);
+  }, [acceptToken]);
+
+  // Troca o token atual por um novo com os dados do banco (ex.: após confirmar o e-mail).
+  const refresh = useCallback(async () => {
+    const response = await http.post('/api/auth/refresh');
+    return acceptToken(response?.token || response?.accessToken || response?.access_token);
+  }, [acceptToken]);
 
   const value = useMemo(() => ({
     ...session,
     login: (values) => authenticate('/api/auth/login', values),
     register: (values) => http.post('/api/auth/register', values),
+    acceptToken,
+    setToken: acceptToken,
+    refresh,
     logout,
     isAdmin: ['admin', 'administrator'].includes(String(session.user?.role || session.user?.perfil || '').toLowerCase()),
     displayName: session.user?.name || session.user?.email || session.user?.sub || 'Usuário',
-  }), [session, authenticate, logout]);
+  }), [session, authenticate, acceptToken, refresh, logout]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
