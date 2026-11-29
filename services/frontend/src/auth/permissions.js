@@ -17,6 +17,7 @@ const VIEW = {
   '/subjects': ['admin'],
   '/users': ['admin'],
   '/import': ['admin'],
+  '/access-log': ['admin'],
   '/portal': FAMILY_AREA,
   '/checkin': ['student'],
 };
@@ -26,6 +27,7 @@ const WRITE = {
   students: ['admin', 'staff'],
   studentsDelete: ['admin'],
   studentsExport: ['admin', 'staff'],
+  studentsAnonymize: ['admin'],
   guardians: ['admin', 'staff'],
   studentDocuments: ['admin', 'staff'],
   employees: ['admin'],

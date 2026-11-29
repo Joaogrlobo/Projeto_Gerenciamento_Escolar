@@ -441,3 +441,22 @@ button.calendar-date:hover { background: #eef3ff; color: var(--blue); }
   .event-row { flex-wrap: wrap; gap: 6px 12px; }
   .event-bar { align-self: auto; height: 4px; flex-basis: 100%; }
 }
+
+/* LGPD: política de privacidade, consentimento no cadastro e tela "Privacidade e meus dados". */
+.policy-page { background: #f7f8fb; min-height: 100vh; padding: 40px 20px; }
+.policy-card { margin: 0 auto; max-width: 900px; }
+.policy-card h1 { margin-bottom: 8px; }
+.policy-card h2 { font-size: 1.05rem; margin: 26px 0 10px; }
+.policy-card p, .policy-card li { color: #3f4b5e; font-size: 14px; line-height: 1.6; }
+.policy-card ul { margin: 0; padding-left: 20px; }
+.policy-card .form-actions { margin-top: 28px; }
+.consent-field { align-items: flex-start; line-height: 1.5; margin-bottom: 15px; }
+.consent-field input { flex-shrink: 0; margin-top: 2px; }
+.consent-note { color: #8a96a8; font-size: 11px; line-height: 1.5; margin-top: 10px; text-align: center; }
+.privacy-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 20px; }
+.danger-panel { border-color: #f3d4d7; }
+.danger-panel h2 { color: #a93e48; }
+.minimized-note { background: #f4f7fd; border-radius: 9px; color: #55637a; font-size: 12px; margin-top: 16px; padding: 10px 14px; }
+@media (max-width: 760px) {
+  .policy-page { padding: 16px 10px; }
+}
