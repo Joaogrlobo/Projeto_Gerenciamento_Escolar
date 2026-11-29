@@ -1,0 +1,91 @@
+# Produção numa VM (Azure): sobreposição do docker-compose.yml. O frontend fica na Vercel.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d --build
+# Use scripts/deploy/deploy.sh, que valida o .env.prod antes de subir.
+#
+# Só o Caddy publica portas (80 e 443, com HTTPS automático do Let's Encrypt):
+#   https://PUBLIC_HOST/          -> api-gateway (API e WebSocket)
+#   https://PUBLIC_HOST/grafana/  -> Grafana (login próprio)
+#   https://PUBLIC_HOST/mailpit/  -> Mailpit (caixa de e-mail de demonstração, com senha)
+# PostgreSQL, RabbitMQ e Prometheus ficam só na rede interna; acesse por túnel SSH (docs/deploy.md).
+
+x-production: &production
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  caddy:
+    <<: *production
+    image: caddy:2.10-alpine
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?defina PUBLIC_HOST no .env.prod}
+    ports: [ "80:80", "443:443", "443:443/udp" ]
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [ api-gateway, grafana, mailpit ]
+
+  postgres:
+    <<: *production
+    ports: !reset []
+
+  rabbitmq:
+    <<: *production
+    ports: !reset []
+
+  mailpit:
+    <<: *production
+    ports: !reset []
+    environment:
+      MP_WEBROOT: /mailpit/
+      MP_UI_AUTH: ${MAILPIT_UI_AUTH:?defina MAILPIT_UI_AUTH (usuario:senha) no .env.prod}
+
+  user-service:
+    <<: *production
+
+  student-service:
+    <<: *production
+
+  staff-service:
+    <<: *production
+
+  administrative-service:
+    <<: *production
+
+  academic-service:
+    <<: *production
+
+  notification-service:
+    <<: *production
+
+  api-gateway:
+    <<: *production
+    ports: !reset []
+    environment:
+      # Um proxy (Caddy) à frente: o rate limit passa a contar pelo IP real do cliente.
+      TRUST_PROXY: 1
+
+  # Na produção o frontend é servido pela Vercel; o perfil "local" impede que suba na VM.
+  frontend:
+    profiles: [ local ]
+
+  postgres-exporter:
+    <<: *production
+
+  prometheus:
+    <<: *production
+    ports: !reset []
+
+  grafana:
+    <<: *production
+    ports: !reset []
+    environment:
+      GF_SERVER_ROOT_URL: https://${PUBLIC_HOST}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+
+volumes:
+  caddy-data:
+  caddy-config:

@@ -22,6 +22,7 @@ function gatewayRoute(req) {
 }
 
 app.disable('x-powered-by');
+app.set('trust proxy', config.trustProxy);
 // Cabeçalhos de segurança (nosniff, HSTS, frame-options...). CORP cross-origin: o frontend fica em outra origem.
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(requestId);
@@ -29,11 +30,12 @@ app.use(createHttpMetrics(gatewayRoute));
 app.use(accessLog);
 app.use((req, res, next) => {
     const origin = req.get('Origin');
-    const originAllowed = origin && (config.corsOrigin === '*' || origin === config.corsOrigin);
+    const anyOrigin = config.corsOrigins.includes('*');
+    const originAllowed = origin && (anyOrigin || config.corsOrigins.includes(origin));
 
     if (originAllowed) {
-        res.set('Access-Control-Allow-Origin', config.corsOrigin === '*' ? '*' : origin);
-        if (config.corsOrigin !== '*') {
+        res.set('Access-Control-Allow-Origin', anyOrigin ? '*' : origin);
+        if (!anyOrigin) {
             res.vary('Origin');
         }
         // Permite ao frontend ler o nome dos arquivos exportados (CSV, PDF, documentos).

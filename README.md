@@ -63,6 +63,10 @@ node scripts/seed-demo.js
 
 Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (professora), `secretaria@distrischool.com` (secretaria), `aluno.lucas@distrischool.com` (aluno) e `responsavel.paula@distrischool.com` (responsável por Lucas e Sofia). Em um banco que já tem os dados de demonstração, o script só acrescenta os vínculos do portal e o calendário.
 
+## Produção (Azure for Students + Vercel)
+
+O backend roda numa VM do Azure com este mesmo Compose, mais `docker-compose.prod.yml`: só o Caddy fica exposto, com HTTPS automático, Grafana em `/grafana/` e Mailpit em `/mailpit/`. O frontend fica na Vercel. O passo a passo completo, com criação da VM, variáveis, operação e custos, está em [docs/deploy.md](docs/deploy.md).
+
 ## Kubernetes (Minikube)
 
 Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ, o Job de migrations, os oito serviços de aplicação, o Prometheus, o Grafana e o `postgres-exporter`. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos nesta ordem. O Job `db-migrate` (Flyway) precisa terminar **antes** dos serviços, porque eles não criam mais tabelas ao iniciar:
@@ -267,6 +271,7 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 - [Arquitetura em camadas e serviços](docs/arquitetura-camadas.md)
 - [Contratos da API, endpoints e perfis](docs/api.md)
 - [RabbitMQ, filas e eventos](docs/mensageria.md)
+- [Deploy em produção (Azure for Students + Vercel)](docs/deploy.md)
 - [Testes de carga: cenários, resultados e gargalos](docs/testes-de-carga.md)
 - [LGPD: como o sistema atende à lei](docs/lgpd.md)
 
