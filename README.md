@@ -105,7 +105,43 @@ O ConfigMap `postgres-init` cria os seis bancos ao inicializar um volume Postgre
 
 ## Monitoramento (Prometheus e Grafana)
 
-O `docker compose up` já sobe o Prometheus (http://localhost:9090) e o Grafana (http://localhost:3030). O Grafana abre direto no dashboard **DistriSchool - visão geral**, com a fonte de dados configurada. Usuário e senha vêm de `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD` no `.env`.
+O `docker compose up` já sobe o Prometheus (http://localhost:9090) e o Grafana (http://localhost:3030). O Grafana abre direto no dashboard **DistriSchool - visão geral**, com a fonte de dados configurada. Usuário e senha do primeiro acesso vêm de `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD` no `.env`.
+
+### Primeiro acesso, passo a passo
+
+O repositório guarda a configuração, não um Grafana no ar: cada pessoa sobe o próprio ambiente e enxerga os dados da própria máquina.
+
+1. Na raiz do projeto, crie o `.env` e suba tudo (precisa do Docker):
+
+   ```powershell
+   Copy-Item .env.example .env      # no Linux ou macOS: cp .env.example .env
+   docker compose up -d --build
+   docker compose ps
+   ```
+
+   Espere um ou dois minutos, até os serviços aparecerem como `running` ou `healthy`.
+
+2. Gere algum tráfego para os gráficos terem o que mostrar. Use o sistema em http://localhost:3000 ou, com Node 20 instalado, carregue os dados de demonstração:
+
+   ```powershell
+   node scripts/seed-demo.js
+   ```
+
+3. Abra o **Grafana** em http://localhost:3030 e entre com `admin` / `admin` (ou os valores que você pôs no `.env`). No primeiro login o Grafana pede uma senha nova: escolha a sua. Ela fica só no volume do Docker da sua máquina, não vai para o `.env` nem para o GitHub. O dashboard **DistriSchool - visão geral** abre na tela inicial; ele também está em **Dashboards > DistriSchool**.
+
+4. Abra o **Prometheus** em http://localhost:9090. Não tem login. Em **Status > Target health** aparecem os 10 alvos coletados (os sete serviços, RabbitMQ, PostgreSQL e o próprio Prometheus), todos `UP`. Em **Alerts** ficam as oito regras de alerta. Em **Query** dá para testar consultas, por exemplo `sum by (service) (rate(http_request_duration_seconds_count[5m]))`.
+
+O que cada um mostra:
+
+- **Prometheus**: a cada 15 segundos lê os números de cada serviço, do RabbitMQ e do PostgreSQL, guarda o histórico (7 dias) e avalia os alertas. É a tela de consulta e de alertas.
+- **Grafana**: mostra esses números em gráficos, em quatro blocos. **Visão geral**: serviços no ar, requisições por segundo, erros 5xx, latência p95, alertas disparados. **HTTP**: tráfego, erros e latência por serviço e por rota. **Mensageria**: Circuit Breakers, outbox, filas do RabbitMQ, DLQ e eventos processados pelas notificações. **Recursos**: memória, CPU, atraso do event loop e conexões em cada banco.
+
+Problemas comuns:
+
+- **Esqueceu a senha do Grafana**: `docker compose exec grafana grafana cli admin reset-admin-password NOVA_SENHA`.
+- **Porta 3030 ou 9090 ocupada**: mude o lado esquerdo de `ports` do `grafana` ou do `prometheus` no `docker-compose.yml` (por exemplo `"3031:3000"`).
+- **Gráficos vazios**: confira em **Status > Target health** se os alvos estão `UP` e use o sistema por um minuto; as coletas acontecem a cada 15 segundos.
+- **Ver o Grafana de outra máquina da mesma rede**: abra `http://IP_DA_MAQUINA:3030`, libere as portas no firewall de quem roda o ambiente e defina `GF_SERVER_ROOT_URL: http://IP_DA_MAQUINA:3030/` no `environment` do `grafana`, para os redirecionamentos do login não apontarem para `localhost`.
 
 **De onde vêm as métricas.** Cada serviço Node usa o `prom-client` e serve `/metrics` numa porta própria (9464). Essa porta não passa pelo gateway, então as métricas não ficam expostas na API pública. O módulo `src/observability/metrics.js` é o mesmo arquivo em todos os serviços, e o CI confere que as cópias não divergiram. O RabbitMQ usa o plugin `rabbitmq_prometheus`, que já vem ligado na imagem (porta 15692). O PostgreSQL é lido pelo `postgres-exporter`.
 
