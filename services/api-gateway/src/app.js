@@ -11,7 +11,7 @@ const { getBreaker, circuitStates } = require('./resilience/proxy-breakers');
 const { createHttpMetrics } = require('./observability/metrics');
 
 const app = express();
-const rateLimiters = createRateLimiters(config.loginRateLimit);
+const rateLimiters = createRateLimiters(config.loginRateLimit, config.generalRateLimit);
 
 // Rótulo das métricas HTTP: a rota do próprio gateway ou o prefixo encaminhado (/api/students), nunca a URL com ids.
 function gatewayRoute(req) {

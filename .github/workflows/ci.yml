@@ -84,6 +84,8 @@ jobs:
           promtool test rules alerts.test.yml
       - name: Dashboard do Grafana é JSON válido
         run: jq -e '.uid == "distrischool" and (.panels | length > 0)' infra/grafana/dashboards/distrischool.json
+      - name: Plano do teste de carga é XML válido
+        run: python3 -c "import sys, xml.dom.minidom as m; m.parse('loadtest/distrischool.jmx')"
       - name: Manifests do Kubernetes (kubeconform)
         run: docker run --rm -v "$PWD/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:v0.6.7 -summary -strict -ignore-filename-pattern template /k8s
 

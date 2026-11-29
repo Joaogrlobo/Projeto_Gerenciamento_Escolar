@@ -20,6 +20,7 @@ spec:
               valueFrom: { secretKeyRef: { name: distrischool-secrets, key: jwt-secret } }
             - { name: CORS_ORIGIN, value: "http://localhost:3000" }
             - { name: LOGIN_RATE_LIMIT, value: "20" }
+            - { name: GENERAL_RATE_LIMIT, value: "300" }
             - { name: USER_SERVICE_URL, value: "http://user-service:3001" }
             - { name: STUDENT_SERVICE_URL, value: "http://student-service:3002" }
             - { name: STAFF_SERVICE_URL, value: "http://staff-service:3003" }

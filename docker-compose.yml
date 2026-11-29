@@ -150,6 +150,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-troque-este-segredo}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-20}
+      GENERAL_RATE_LIMIT: ${GENERAL_RATE_LIMIT:-300}
       USER_SERVICE_URL: http://user-service:3001
       STUDENT_SERVICE_URL: http://student-service:3002
       STAFF_SERVICE_URL: http://staff-service:3003
