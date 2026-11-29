@@ -18,8 +18,11 @@ Sistema distribuído para gestão escolar com API Gateway, serviços administrat
 | PostgreSQL | 5432 | Persistência em bancos separados por serviço |
 | `db-migrate` | — | Flyway: aplica as migrations nos seis bancos e termina antes dos serviços subirem |
 | Frontend | 3000 | Interface web |
+| Prometheus | 9090 | Coleta as métricas dos serviços, do RabbitMQ e do PostgreSQL; avalia os alertas |
+| Grafana | 3030 | Dashboard "DistriSchool - visão geral" (login `admin`/`admin` por padrão, em `.env`) |
+| `postgres-exporter` | — | Estatísticas do PostgreSQL para o Prometheus |
 
-As portas internas dos serviços não são publicadas pelo Compose; o acesso de cliente deve ocorrer pelo gateway.
+As portas internas dos serviços não são publicadas pelo Compose; o acesso de cliente deve ocorrer pelo gateway. Cada serviço também serve `/metrics` na porta 9464, só na rede interna.
 
 ## Pré-requisitos
 
@@ -62,7 +65,7 @@ Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (profes
 
 ## Kubernetes (Minikube)
 
-Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ, o Job de migrations e os oito serviços de aplicação. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos nesta ordem. O Job `db-migrate` (Flyway) precisa terminar **antes** dos serviços, porque eles não criam mais tabelas ao iniciar:
+Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ, o Job de migrations, os oito serviços de aplicação, o Prometheus, o Grafana e o `postgres-exporter`. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos nesta ordem. O Job `db-migrate` (Flyway) precisa terminar **antes** dos serviços, porque eles não criam mais tabelas ao iniciar:
 
 ```powershell
 $services = @('user-service', 'student-service', 'staff-service', 'academic-service', 'administrative-service', 'notification-service', 'api-gateway', 'frontend')
@@ -78,14 +81,61 @@ kubectl -n distrischool rollout status deployment/postgres --timeout=180s
 kubectl -n distrischool delete job db-migrate --ignore-not-found
 kubectl apply -f k8s/20-db-migrate-job.yaml
 kubectl -n distrischool wait --for=condition=complete job/db-migrate --timeout=300s
+# Configuração do Prometheus e do Grafana, a partir dos mesmos arquivos do Compose.
+kubectl -n distrischool create configmap prometheus-config --from-file=infra/prometheus/prometheus-k8s.yml --from-file=infra/prometheus/alerts.yml --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n distrischool create configmap grafana-provisioning --from-file=infra/grafana/provisioning/datasources/prometheus.yml --from-file=infra/grafana/provisioning/dashboards/distrischool.yml --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n distrischool create configmap grafana-dashboards --from-file=infra/grafana/dashboards/ --dry-run=client -o yaml | kubectl apply -f -
 kubectl apply -f k8s/
 ```
+
+No Kubernetes, o Prometheus descobre sozinho os pods com a anotação `prometheus.io/scrape: "true"` e coleta a porta chamada `metrics`. Cada réplica vira um alvo. Para isso ele tem uma ServiceAccount que só lista pods do namespace `distrischool`. O Secret precisa da chave `grafana-admin-password`. Para abrir as telas:
+
+```powershell
+kubectl -n distrischool port-forward service/grafana 3030:3000
+kubectl -n distrischool port-forward service/prometheus 9090:9090
+```
+
+Depois de mudar um arquivo de `infra/prometheus` ou `infra/grafana`, rode de novo o `create configmap` correspondente e reinicie o pod (`kubectl -n distrischool rollout restart deployment/prometheus`, ou `deployment/grafana`).
 
 Um Job não aceita mudança de imagem depois de criado: por isso o `delete job` antes de aplicar uma versão nova das migrations.
 
 O manifest `k8s/mailpit.yaml` sobe o servidor de e-mail de testes. Para o login com Google, acrescente ao Secret as chaves opcionais `google-client-id` e `google-client-secret`.
 
 O ConfigMap `postgres-init` cria os seis bancos ao inicializar um volume PostgreSQL vazio; atualizar o ConfigMap não recria bancos em um volume já inicializado.
+
+## Monitoramento (Prometheus e Grafana)
+
+O `docker compose up` já sobe o Prometheus (http://localhost:9090) e o Grafana (http://localhost:3030). O Grafana abre direto no dashboard **DistriSchool - visão geral**, com a fonte de dados configurada. Usuário e senha vêm de `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD` no `.env`.
+
+**De onde vêm as métricas.** Cada serviço Node usa o `prom-client` e serve `/metrics` numa porta própria (9464). Essa porta não passa pelo gateway, então as métricas não ficam expostas na API pública. O módulo `src/observability/metrics.js` é o mesmo arquivo em todos os serviços, e o CI confere que as cópias não divergiram. O RabbitMQ usa o plugin `rabbitmq_prometheus`, que já vem ligado na imagem (porta 15692). O PostgreSQL é lido pelo `postgres-exporter`.
+
+| Métrica | O que mede |
+|---|---|
+| `http_request_duration_seconds` | Duração das requisições por serviço, método, rota e status. Dá a taxa, os erros 5xx e a latência p95. A rota é o padrão (`/students/:id`), nunca a URL com o id |
+| `circuit_breaker_state` | Estado de cada Circuit Breaker, por serviço chamado: 0 fechado, 1 meio aberto, 2 aberto. Vem do gateway, do `academic-service` e do `administrative-service` |
+| `outbox_pending_events` | Eventos na outbox ainda não enviados ao RabbitMQ. Cresce com o RabbitMQ fora e volta a zero quando ele retorna |
+| `notification_events_processed_total` | Eventos consumidos pelas notificações: `recorded`, `retried` (fila de espera) e `rejected` (DLQ) |
+| `rabbitmq_queue_messages` | Mensagens em cada fila, inclusive na `distrischool.dlq` |
+| `pg_stat_database_*` | Conexões e transações por banco |
+| `process_*`, `nodejs_*` | Memória, CPU e atraso do event loop de cada serviço |
+
+**Alertas.** As regras de `infra/prometheus/alerts.yml` aparecem em Prometheus > Alerts e no painel "Alertas disparados". Não há envio por e-mail ou chat (Alertmanager), só a sinalização.
+
+| Alerta | Quando dispara |
+|---|---|
+| `ServicoFora` | Um serviço não responde à coleta por 1 minuto |
+| `MuitosErros5xx` | Mais de 5% de respostas 5xx em um serviço por 5 minutos |
+| `LatenciaAlta` | p95 acima de 1 s por 10 minutos |
+| `CircuitoAberto` | Um Circuit Breaker fora do estado fechado por 1 minuto |
+| `OutboxAcumulando` | Mais de 100 eventos parados na outbox por 5 minutos |
+| `MensagensNaDLQ` | Qualquer mensagem na `distrischool.dlq` |
+| `RabbitMQFora`, `PostgresFora` | RabbitMQ ou PostgreSQL inacessíveis por 1 minuto |
+
+Para ver os alertas funcionando, pare um serviço (`docker compose stop student-service`), faça algumas requisições a `/api/students` pelo frontend ou pela API e acompanhe o dashboard: o circuito do gateway abre, o serviço aparece como FORA e, depois de 1 minuto, `ServicoFora` e `CircuitoAberto` disparam. Com `docker compose stop rabbitmq`, o cadastro de alunos continua funcionando e a outbox acumula os eventos até o RabbitMQ voltar.
+
+Os testes dos alertas ficam em `infra/prometheus/alerts.test.yml`. Para mudar o dashboard, edite `infra/grafana/dashboards/distrischool.json`, ou ajuste pela tela, exporte o JSON e substitua o arquivo. Mudanças feitas só pela tela se perdem quando o container é recriado.
+
+Com o ambiente no ar e algum tráfego (por exemplo, depois do teste de ponta a ponta), `scripts/ci/check-monitoring.sh` confere os alvos, as regras, as métricas de cada painel e o Grafana.
 
 ## Banco de dados e migrations (Flyway)
 
@@ -140,9 +190,10 @@ O workflow `.github/workflows/ci.yml` roda em todo pull request e em cada push n
 |---|---|
 | Unitários | `npm ci` e `npm test` dos sete serviços backend, mais `npm audit` informativo |
 | Scripts | Teste do seed de usuários e sintaxe dos scripts bash e Node |
+| Monitoramento e manifests | Cópias de `metrics.js` iguais, `promtool` (configuração e testes dos alertas), JSON do dashboard e `kubeconform` nos manifests |
 | Frontend | `npm run build` do frontend |
 | Migrations | `scripts/ci/check-migrations.sh`: bancos novos, bancos antigos com dados e idempotência |
-| Integração | Compose completo, dados de demonstração, teste de ponta a ponta e `smoke-test.ps1` |
+| Integração | Compose completo, dados de demonstração, teste de ponta a ponta, `check-monitoring.sh` e `smoke-test.ps1` |
 | Padrão de commits | Conventional Commits (`feat:`, `fix:`, `docs:`...) nos pull requests |
 
 O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
@@ -175,10 +226,12 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 ├── docs/
 ├── infra/
 │   ├── flyway/           # Dockerfile, migrate-all.sh e sql/<banco>/V*.sql
-│   └── postgres/         # init.sql (cria os seis bancos)
+│   ├── grafana/          # fonte de dados, provisionamento e dashboards/*.json
+│   ├── postgres/         # init.sql (cria os seis bancos)
+│   └── prometheus/       # prometheus.yml (Compose), prometheus-k8s.yml, alertas e seus testes
 ├── k8s/
 ├── scripts/
-│   ├── ci/               # check-migrations.sh e esquemas antigos para o teste
+│   ├── ci/               # check-migrations.sh, check-monitoring.sh e esquemas antigos
 │   ├── e2e-test.js
 │   └── smoke-test.ps1
 └── services/
@@ -193,6 +246,7 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
     │       ├── controllers/
     │       ├── errors/
     │       ├── middlewares/
+    │       ├── observability/  # metrics.js (igual em todos os serviços)
     │       ├── repositories/
     │       ├── routes/
     │       └── services/     # inclui o seed administrativo
@@ -210,4 +264,4 @@ Cada serviço de domínio mantém seu próprio banco de dados e expõe endpoints
 
 - **Entrega 2 (E2):** API Gateway, serviços acadêmico e administrativo, mensageria RabbitMQ, notificações e frontend básico.
 - **Entrega 3 (E3, implementada):** Circuit Breaker, retentativas, outbox transacional, DLQ e notificações em tempo real por WebSocket.
-- **Entrega 4 (E4):** CI com GitHub Actions e migrations com Flyway (implementados), monitoramento Prometheus/Grafana, testes de carga, documentação final e vídeo de apresentação.
+- **Entrega 4 (E4):** CI com GitHub Actions, migrations com Flyway e monitoramento com Prometheus e Grafana (implementados), testes de carga, documentação final e vídeo de apresentação.
