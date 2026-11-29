@@ -1,4 +1,5 @@
 const express = require('express');
+const helmet = require('helmet');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const config = require('./config/env');
 const routes = require('./config/routes');
@@ -12,6 +13,8 @@ const app = express();
 const rateLimiters = createRateLimiters(config.loginRateLimit);
 
 app.disable('x-powered-by');
+// Cabeçalhos de segurança (nosniff, HSTS, frame-options...). CORP cross-origin: o frontend fica em outra origem.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(requestId);
 app.use(accessLog);
 app.use((req, res, next) => {

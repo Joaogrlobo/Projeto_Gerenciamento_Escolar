@@ -138,3 +138,12 @@ test('CORS expõe Content-Disposition para downloads', async () => {
     });
     assert.equal(response.headers.get('access-control-expose-headers'), 'Content-Disposition');
 });
+
+test('responde com os cabeçalhos de segurança do helmet e sem x-powered-by', async () => {
+    const response = await fetch(`${gatewayBaseUrl}/health`);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('x-powered-by'), null);
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'cross-origin');
+    assert.ok(response.headers.get('x-frame-options'));
+    assert.ok(response.headers.get('strict-transport-security'));
+});
