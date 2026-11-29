@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { download, http, upload } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { canWrite } from '../auth/permissions';
+import AccessLogTable from '../components/AccessLogTable';
 import HistoryView from '../components/HistoryView';
 import { ErrorMessage, formatBytes, formatDate, formatDateTime, recordsFrom, SuccessMessage, Tabs } from '../components/common';
 
@@ -82,7 +83,7 @@ function GuardiansSection({ studentId, initial, canEdit }) {
   </>;
 }
 
-function DocumentsSection({ studentId }) {
+function DocumentsSection({ studentId, canUpload = true }) {
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [kind, setKind] = useState('');
@@ -150,15 +151,15 @@ function DocumentsSection({ studentId }) {
 
   return <>
     <ErrorMessage>{error}</ErrorMessage><SuccessMessage>{message}</SuccessMessage>
-    <div className="content-grid">
-      <form className="panel form-panel" onSubmit={submit}><h2>Enviar documento</h2>
+    <div className={`content-grid${canUpload ? '' : ' content-grid-single'}`}>
+      {canUpload && <form className="panel form-panel" onSubmit={submit}><h2>Enviar documento</h2>
         <label className="field"><span>Tipo de documento</span><select required value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="">Selecione</option>{DOCUMENT_KINDS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select></label>
         <label className="field"><span>Arquivo (PDF, PNG ou JPG, até 5 MB)</span><input ref={fileInput} required type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={choose} /></label>
         {file && <p className="muted">{file.name} · {formatBytes(file.size)}</p>}
         <button className="button" disabled={busy}>{busy ? 'Enviando…' : 'Enviar documento'}</button>
-      </form>
+      </form>}
       <div className="panel table-panel"><h2>Documentos</h2>
         {loading ? <div className="state-message">Carregando documentos…</div> : documents.length === 0 ? <div className="state-message">Nenhum documento enviado.</div> : <div className="table-scroll"><table>
           <thead><tr><th>Tipo</th><th>Arquivo</th><th>Tamanho</th><th>Enviado em</th><th>Ações</th></tr></thead>
@@ -206,7 +207,11 @@ export default function StudentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('guardians');
+  const [anonymizing, setAnonymizing] = useState(false);
+  const [message, setMessage] = useState('');
   const canSeeDocuments = canWrite(user, 'studentDocuments');
+  const canAnonymize = canWrite(user, 'studentsAnonymize');
+  const anonymized = Boolean(student?.anonymized_at);
   const studentId = encodeURIComponent(id);
 
   useEffect(() => {
@@ -219,18 +224,36 @@ export default function StudentDetailPage() {
     return () => { active = false; };
   }, [studentId]);
 
+  // LGPD: substitui os dados que identificam o aluno e apaga responsáveis e documentos. Não tem volta.
+  async function anonymize() {
+    if (!window.confirm(`Anonimizar ${student.name}? Nome, matrícula, contatos, endereço, responsáveis e documentos serão apagados. Notas e frequência ficam, sem identificar o aluno. Não é possível desfazer.`)) return;
+    setAnonymizing(true); setError(''); setMessage('');
+    try {
+      setStudent(await http.post(`/api/students/${studentId}/anonymize`));
+      setMessage('Aluno anonimizado. Os dados pessoais foram removidos deste serviço e das notificações.');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setAnonymizing(false);
+    }
+  }
+
   const tabs = [
     { id: 'guardians', label: 'Responsáveis' },
     ...(canSeeDocuments ? [{ id: 'documents', label: 'Documentos' }] : []),
     { id: 'history', label: 'Histórico acadêmico' },
+    ...(canAnonymize ? [{ id: 'access', label: 'Registro de acessos' }] : []),
   ];
 
   return <section className="page">
     <div className="page-heading">
-      <div><p className="eyebrow"><Link to="/students" className="breadcrumb-link">ALUNOS</Link> / FICHA</p><h1>{student?.name || 'Ficha do aluno'}</h1></div>
-      <Link className="button button-secondary button-link" to="/students">Voltar</Link>
+      <div><p className="eyebrow"><Link to="/students" className="breadcrumb-link">ALUNOS</Link> / FICHA</p><h1>{student?.name || 'Ficha do aluno'}{anonymized && <span className="tag tag-danger tag-inline">Anonimizado (LGPD)</span>}</h1></div>
+      <div className="heading-actions">
+        {canAnonymize && student && !anonymized && <button className="button button-danger" type="button" disabled={anonymizing} onClick={anonymize}>{anonymizing ? 'Anonimizando…' : 'Anonimizar (LGPD)'}</button>}
+        <Link className="button button-secondary button-link" to="/students">Voltar</Link>
+      </div>
     </div>
-    <ErrorMessage>{error}</ErrorMessage>
+    <ErrorMessage>{error}</ErrorMessage><SuccessMessage>{message}</SuccessMessage>
     {loading ? <div className="state-message">Carregando ficha…</div> : student && <>
       <div className="panel profile-card">
         <span className="profile-avatar" aria-hidden="true">{String(student.name || '?').slice(0, 1).toUpperCase()}</span>
@@ -243,11 +266,13 @@ export default function StudentDetailPage() {
           <div><dt>Endereço</dt><dd>{student.address || '—'}</dd></div>
         </dl>
       </div>
+      {student.data_minimized && <p className="minimized-note">Por privacidade (LGPD), professores veem só o necessário: contatos mascarados, sem endereço nem data de nascimento.</p>}
       <Tabs tabs={tabs} active={tab} onChange={setTab} label="Seções da ficha" />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {tab === 'guardians' && <GuardiansSection studentId={studentId} initial={student.guardians} canEdit={canWrite(user, 'guardians')} />}
-        {tab === 'documents' && canSeeDocuments && <DocumentsSection studentId={studentId} />}
+        {tab === 'guardians' && <GuardiansSection key={student.anonymized_at || 'ativo'} studentId={studentId} initial={student.guardians} canEdit={canWrite(user, 'guardians') && !anonymized} />}
+        {tab === 'documents' && canSeeDocuments && <DocumentsSection key={student.anonymized_at || 'ativo'} studentId={studentId} canUpload={!anonymized} />}
         {tab === 'history' && <HistorySection studentId={studentId} registration={student.registration} />}
+        {tab === 'access' && canAnonymize && <AccessLogTable studentId={id} showStudent={false} />}
       </div>
     </>}
   </section>;

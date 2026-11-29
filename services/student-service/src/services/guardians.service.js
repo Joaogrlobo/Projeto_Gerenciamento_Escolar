@@ -4,7 +4,8 @@ const guardiansRepository = require('../repositories/guardians.repository');
 const { ConflictError, NotFoundError } = require('../errors/AppError');
 const { withTransaction } = require('../config/db');
 const { ensureId, requiredText, optionalText, email } = require('../utils/validation');
-const { publishContactsUpdated } = require('./students.service');
+const { publishContactsUpdated, assertNotAnonymized } = require('./students.service');
+const { guardiansForRole } = require('../utils/privacy');
 
 function validateGuardian(body = {}) {
     return {
@@ -15,19 +16,18 @@ function validateGuardian(body = {}) {
     };
 }
 
-async function listGuardians(studentId) {
+async function listGuardians(studentId, user) {
     ensureId(studentId);
     const student = await studentsRepository.findById(studentId);
     if (!student) throw new NotFoundError('aluno não encontrado');
-    return guardiansRepository.listByStudent(student.id);
+    return guardiansForRole(await guardiansRepository.listByStudent(student.id), user);
 }
 
 async function addGuardian(studentId, body) {
     ensureId(studentId);
     const guardian = validateGuardian(body);
     return withTransaction(async client => {
-        const student = await studentsRepository.findById(studentId, client);
-        if (!student) throw new NotFoundError('aluno não encontrado');
+        const student = await assertNotAnonymized(studentId, client);
         let created;
         try {
             created = await guardiansRepository.create(student.id, guardian, client);

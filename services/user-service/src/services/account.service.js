@@ -6,9 +6,11 @@ const userTokens = require('./user-tokens.service');
 const mailer = require('./mailer');
 const templates = require('./email-templates');
 const { issueSession } = require('./session.service');
+// Conta anonimizada não renova sessão nem recebe e-mail, mesmo com um token ainda válido.
+const { findActiveUser: findSessionUser } = require('./privacy.service');
 const { withTransaction } = require('../config/db');
-const { BadRequestError, ConflictError, UnauthorizedError } = require('../errors/AppError');
-const { isFilledString, normalizeEmail, assertPassword, userIdFromToken } = require('./validators');
+const { BadRequestError, ConflictError } = require('../errors/AppError');
+const { isFilledString, normalizeEmail, assertPassword } = require('./validators');
 
 const { PURPOSES } = userTokens;
 const INVALID_TOKEN = 'token inválido ou expirado';
@@ -59,13 +61,6 @@ async function verifyEmail({ token }) {
     });
 }
 
-async function findSessionUser(payload) {
-    const user = await usersRepository.findById(userIdFromToken(payload));
-    if (!user) {
-        throw new UnauthorizedError('usuário não encontrado');
-    }
-    return user;
-}
 
 async function resendVerification(payload) {
     const user = await findSessionUser(payload);

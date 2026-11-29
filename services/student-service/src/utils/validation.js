@@ -36,4 +36,20 @@ function email(value, field = 'email', { required = false } = {}) {
     return text.toLowerCase();
 }
 
-module.exports = { MAX_ID, isValidId, ensureId, optionalText, requiredText, email };
+// Parâmetro de query simples: repetido (?q=a&q=b) ou não textual é inválido.
+function singleParam(value, name) {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw new BadRequestError(`parâmetro ${name} inválido`);
+    return value.trim();
+}
+
+function positiveInt(value, name, { fallback, max }) {
+    const text = singleParam(value, name);
+    if (!text) return fallback;
+    if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > max) {
+        throw new BadRequestError(`${name} deve ser um inteiro entre 1 e ${max}`);
+    }
+    return Number(text);
+}
+
+module.exports = { MAX_ID, isValidId, ensureId, optionalText, requiredText, email, singleParam, positiveInt };

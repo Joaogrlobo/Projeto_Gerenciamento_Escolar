@@ -2,7 +2,7 @@
 const guardiansService = require('../services/guardians.service');
 
 async function list(req, res) {
-    res.json(await guardiansService.listGuardians(req.params.id));
+    res.json(await guardiansService.listGuardians(req.params.id, req.user));
 }
 
 async function create(req, res) {

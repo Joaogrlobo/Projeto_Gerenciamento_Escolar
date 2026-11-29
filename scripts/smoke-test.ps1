@@ -832,6 +832,7 @@ try {
         email = $studentAccountEmail
         password = $studentAccountPassword
         role = 'admin'
+        accept_privacy_policy = $true
     }
     if (Register-Response -Response $publicRegistration -Category UserIds -Name 'Delivery 1: cadastro público de estudante' -Expected @(201)) {
         Add-Id -Category UserIds -Id (Get-RecordId -Data $publicRegistration.Data)
@@ -845,6 +846,7 @@ try {
         email = $studentAccountEmail
         password = $studentAccountPassword
         role = 'student'
+        accept_privacy_policy = $true
     }
     [void](Assert-Status -Name 'Delivery 1: conflito de e-mail duplicado' -Response $duplicateRegistration -Expected @(409))
     $studentLogin = Invoke-Http -Method POST -Uri "$script:BaseUrl/api/auth/login" -Body @{

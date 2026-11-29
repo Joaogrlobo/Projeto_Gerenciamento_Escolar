@@ -27,4 +27,8 @@ async function consume(tokenHash, purpose, database = pool) {
     return rows[0]?.user_id ?? null;
 }
 
-module.exports = { create, invalidateUnused, consume };
+async function removeAllForUser(userId, database = pool) {
+    await database.query('DELETE FROM user_tokens WHERE user_id=$1', [userId]);
+}
+
+module.exports = { create, invalidateUnused, consume, removeAllForUser };

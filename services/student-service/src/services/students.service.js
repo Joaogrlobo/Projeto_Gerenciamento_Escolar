@@ -1,13 +1,15 @@
 // Regras e validações de gerenciamento de alunos.
 const studentsRepository = require('../repositories/students.repository');
 const guardiansRepository = require('../repositories/guardians.repository');
-const { BadRequestError, ForbiddenError, NotFoundError } = require('../errors/AppError');
+const { BadRequestError, ConflictError, ForbiddenError, NotFoundError } = require('../errors/AppError');
 const { publishEvent } = require('../messaging/publisher');
 const { withTransaction } = require('../config/db');
-const { ensureId, isValidId, email: validateEmail } = require('../utils/validation');
+const { ensureId, isValidId, email: validateEmail, singleParam, positiveInt } = require('../utils/validation');
 const { buildCsv } = require('../utils/csv');
 const { buildStudentsPdf } = require('../utils/students-pdf');
 const { formatDateBR, isoDateInSaoPaulo } = require('../utils/format');
+const { forRole } = require('../utils/privacy');
+const { recordAccess } = require('./privacy.service');
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -15,22 +17,6 @@ const MAX_PAGE = 1000000;
 const MAX_IDS = 200;
 const EXPORT_LIMIT = 5000;
 const EMAIL_NOT_VERIFIED = 'confirme seu e-mail para acessar os dados do aluno';
-
-// Parâmetro de query simples: repetido (?q=a&q=b) ou não textual é inválido.
-function singleParam(value, name) {
-    if (value === undefined) return undefined;
-    if (typeof value !== 'string') throw new BadRequestError(`parâmetro ${name} inválido`);
-    return value.trim();
-}
-
-function positiveInt(value, name, { fallback, max }) {
-    const text = singleParam(value, name);
-    if (!text) return fallback;
-    if (!/^\d+$/.test(text) || Number(text) < 1 || Number(text) > max) {
-        throw new BadRequestError(`${name} deve ser um inteiro entre 1 e ${max}`);
-    }
-    return Number(text);
-}
 
 function parseIds(value) {
     const text = singleParam(value, 'ids');
@@ -49,7 +35,10 @@ function parseFilters(query = {}) {
     };
 }
 
-async function listStudents(query = {}) {
+const ANONYMIZED = 'aluno anonimizado não pode ser alterado';
+const UPDATABLE_FIELDS = ['name', 'birth_date', 'address', 'contact', 'class_name', 'active', 'email'];
+
+async function listStudents(query = {}, user) {
     const filters = { ...parseFilters(query), ids: parseIds(query.ids) };
     const page = positiveInt(query.page, 'page', { fallback: 1, max: MAX_PAGE });
     const pageSize = positiveInt(query.page_size, 'page_size', { fallback: DEFAULT_PAGE_SIZE, max: MAX_PAGE_SIZE });
@@ -57,7 +46,13 @@ async function listStudents(query = {}) {
         studentsRepository.list(filters, { limit: pageSize, offset: (page - 1) * pageSize }),
         studentsRepository.count(filters)
     ]);
-    return { items, total, page, page_size: pageSize, total_pages: Math.ceil(total / pageSize) };
+    return {
+        items: items.map(student => forRole(student, user)),
+        total,
+        page,
+        page_size: pageSize,
+        total_pages: Math.ceil(total / pageSize)
+    };
 }
 
 const EXPORT_HEADERS = ['Matrícula', 'Nome', 'Nascimento', 'Turma', 'Contato', 'E-mail', 'Endereço', 'Situação'];
@@ -75,10 +70,15 @@ function exportRow(student) {
     ];
 }
 
-async function exportStudents(query = {}) {
+// Exportação em massa é a operação mais sensível: fica registrada com o formato, os filtros e a quantidade.
+async function exportStudents(query = {}, user) {
     const format = (singleParam(query.format, 'format') || 'csv').toLowerCase();
     if (!['csv', 'pdf'].includes(format)) throw new BadRequestError('format deve ser csv ou pdf');
-    const students = await studentsRepository.list(parseFilters(query), { limit: EXPORT_LIMIT, offset: 0 });
+    const filters = parseFilters(query);
+    const students = await studentsRepository.list(filters, { limit: EXPORT_LIMIT, offset: 0 });
+    await recordAccess(user, 'export', {
+        details: { format, q: filters.search ?? null, class_name: filters.className ?? null, count: students.length }
+    });
     const filename = `alunos-${isoDateInSaoPaulo()}.${format}`;
     if (format === 'csv') {
         return {
@@ -107,11 +107,21 @@ async function listMyStudents(user) {
     return withGuardians(students);
 }
 
-async function getStudent(id) {
+async function getStudent(id, user) {
     ensureId(id);
     const student = await studentsRepository.findById(id);
     if (!student) throw new NotFoundError('aluno não encontrado');
-    return { ...student, guardians: await guardiansRepository.listByStudent(student.id) };
+    const guardians = await guardiansRepository.listByStudent(student.id);
+    await recordAccess(user, 'view', { studentId: student.id });
+    return forRole({ ...student, guardians }, user);
+}
+
+// Aluno anonimizado não volta a receber dados pessoais.
+async function assertNotAnonymized(id, database) {
+    const student = await studentsRepository.findById(id, database);
+    if (!student) throw new NotFoundError('aluno não encontrado');
+    if (student.anonymized_at) throw new ConflictError(ANONYMIZED);
+    return student;
 }
 
 // Evento consumido pela notificação para manter a projeção de contatos (aluno + responsáveis).
@@ -153,29 +163,36 @@ async function createStudent(student) {
     });
 }
 
-async function updateStudent(id, student) {
+async function updateStudent(id, student, user) {
     ensureId(id);
     const data = { ...student, email: normalizeEmail(student) };
     return withTransaction(async client => {
+        await assertNotAnonymized(id, client);
         const updated = await studentsRepository.update(id, data, client);
         if (!updated) throw new NotFoundError('aluno não encontrado');
+        await recordAccess(user, 'update', {
+            studentId: updated.id,
+            details: { fields: UPDATABLE_FIELDS.filter(field => student[field] !== undefined) }
+        }, client);
         await publishEvent('student.updated', studentEvent(updated), client);
         await publishContactsUpdated(updated, client);
         return updated;
     });
 }
 
-async function deleteStudent(id) {
+async function deleteStudent(id, user) {
     ensureId(id);
     await withTransaction(async client => {
         const result = await studentsRepository.remove(id, client);
         if (!result.rowCount) throw new NotFoundError('aluno não encontrado');
+        await recordAccess(user, 'delete', { studentId: Number(id) }, client);
         await publishEvent('student.deleted', { studentId: Number(id) }, client);
     });
 }
 
 module.exports = {
     EMAIL_NOT_VERIFIED,
+    assertNotAnonymized,
     listStudents,
     exportStudents,
     listMyStudents,

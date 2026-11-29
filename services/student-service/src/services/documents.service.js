@@ -1,7 +1,8 @@
 // Regras dos documentos de alunos: tipo detectado pela assinatura do arquivo, não pelo mime informado.
 const studentsRepository = require('../repositories/students.repository');
 const documentsRepository = require('../repositories/documents.repository');
-const { BadRequestError, NotFoundError } = require('../errors/AppError');
+const { BadRequestError, ConflictError, NotFoundError } = require('../errors/AppError');
+const { recordAccess } = require('./privacy.service');
 const { ensureId, isValidId } = require('../utils/validation');
 
 const DOCUMENT_KINDS = ['rg', 'cpf', 'certidao_nascimento', 'comprovante_residencia', 'historico_escolar', 'laudo', 'foto', 'outro'];
@@ -48,7 +49,8 @@ async function uploadDocument(studentId, { file, kind, user }) {
     const type = detectFileType(file.buffer);
     if (!type) throw new BadRequestError('tipo de arquivo não suportado: envie PDF, PNG ou JPEG');
     const student = await ensureStudent(studentId);
-    return documentsRepository.create({
+    if (student.anonymized_at) throw new ConflictError('aluno anonimizado não pode receber documentos');
+    const document = await documentsRepository.create({
         student_id: student.id,
         kind: normalizedKind,
         original_name: sanitizeFilename(file.originalname, type.extension),
@@ -57,21 +59,28 @@ async function uploadDocument(studentId, { file, kind, user }) {
         content: file.buffer,
         uploaded_by: isValidId(user?.sub) ? Number(user.sub) : null
     });
+    await recordAccess(user, 'document_upload', { studentId: student.id, details: { document_id: document.id, kind: normalizedKind } });
+    return document;
 }
 
-async function getDocumentContent(studentId, documentId) {
+async function getDocumentContent(studentId, documentId, user) {
     ensureId(studentId);
     ensureId(documentId, 'id de documento inválido');
     const document = await documentsRepository.findWithContent(studentId, documentId);
     if (!document) throw new NotFoundError('documento não encontrado');
+    await recordAccess(user, 'document_download', {
+        studentId: Number(studentId),
+        details: { document_id: Number(documentId), kind: document.kind ?? null }
+    });
     return document;
 }
 
-async function deleteDocument(studentId, documentId) {
+async function deleteDocument(studentId, documentId, user) {
     ensureId(studentId);
     ensureId(documentId, 'id de documento inválido');
     const result = await documentsRepository.remove(studentId, documentId);
     if (!result.rowCount) throw new NotFoundError('documento não encontrado');
+    await recordAccess(user, 'document_delete', { studentId: Number(studentId), details: { document_id: Number(documentId) } });
 }
 
 module.exports = {

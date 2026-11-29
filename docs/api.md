@@ -14,9 +14,11 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login, registro, recuperaç
 |---|---|---|
 | `GET` | `/health` | Público |
 | `GET` | `/health/services` | Público |
-| `POST` | `/api/auth/register` | Público |
+| `POST` | `/api/auth/register` | Público; exige `accept_privacy_policy: true` (LGPD) |
 | `POST` | `/api/auth/login` | Público; sujeito a rate limit |
 | `GET` | `/api/auth/me` | Qualquer usuário autenticado |
+| `GET` | `/api/auth/me/data` | Qualquer usuário autenticado; exporta conta e consentimento (LGPD, art. 18, II e V) |
+| `DELETE` | `/api/auth/me` | `student`, `parent`; corpo `{ "confirm": "EXCLUIR" }`; anonimiza a conta (art. 18, VI) |
 | `POST` | `/api/auth/forgot-password` | Público; sempre `202`; sujeito a rate limit |
 | `POST` | `/api/auth/reset-password` | Público; token de uso único (1 h); sujeito a rate limit |
 | `POST` | `/api/auth/verify-email` | Público; token do link enviado por e-mail (48 h) |
@@ -27,9 +29,10 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login, registro, recuperaç
 | `GET` | `/api/auth/oauth/google/callback` | Público; redireciona ao frontend com o token |
 | `POST` | `/api/users` | `admin` |
 | `GET` | `/api/users` | `admin` |
-| `GET` | `/api/students` | `admin`, `teacher`, `staff`; paginado (`page`, `page_size` até 100, `q`, `class_name`, `ids`) |
+| `GET` | `/api/students` | `admin`, `teacher`, `staff`; paginado (`page`, `page_size` até 100, `q`, `class_name`, `ids`); `teacher` recebe dados minimizados |
 | `GET` | `/api/students/export?format=csv\|pdf` | `admin`, `staff` |
 | `GET` | `/api/students/me` | `student`, `parent` com e-mail verificado |
+| `GET` | `/api/students/access-log` | `admin`; registro de operações com dados pessoais (`student_id`, `action`, `page`, `page_size` até 200) |
 | `POST` | `/api/students` | `admin`, `staff` |
 | `GET` | `/api/students/:id` | `admin`, `teacher`, `staff` |
 | `GET` | `/api/students/:id/guardians` | `admin`, `teacher`, `staff` |
@@ -41,6 +44,7 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login, registro, recuperaç
 | `DELETE` | `/api/students/:id/documents/:docId` | `admin`, `staff` |
 | `PUT` | `/api/students/:id` | `admin`, `staff` |
 | `DELETE` | `/api/students/:id` | `admin` |
+| `POST` | `/api/students/:id/anonymize` | `admin`; anonimiza o aluno e apaga responsáveis e documentos (`409` se já anonimizado) |
 | `GET` | `/api/employees` | `admin`, `staff`, `teacher` |
 | `POST` | `/api/employees` | `admin` |
 | `GET` | `/api/employees/:id` | `admin`, `staff`, `teacher` |

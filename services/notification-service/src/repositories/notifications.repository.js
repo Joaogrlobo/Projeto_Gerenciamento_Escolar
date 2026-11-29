@@ -46,4 +46,19 @@ async function markSeen(userId) {
     );
 }
 
-module.exports = { insert, list, countUnread, markSeen };
+// LGPD: apaga do histórico o texto e o payload que identificam o aluno; fica só a referência ao id.
+async function redactStudent(studentId, exceptEventId, db = pool) {
+    await db.query(
+        `UPDATE event_log
+         SET message = 'Registro anonimizado (LGPD): aluno #' || $1::text,
+             payload = jsonb_build_object('studentId', $1::integer, 'anonymized', true)
+         WHERE (payload->>'studentId' = $1::text OR payload->>'student_id' = $1::text) AND event_id <> $2`,
+        [studentId, exceptEventId]
+    );
+}
+
+async function removeCursor(userId, db = pool) {
+    await db.query('DELETE FROM notification_cursors WHERE user_id = $1', [userId]);
+}
+
+module.exports = { insert, list, countUnread, markSeen, redactStudent, removeCursor };

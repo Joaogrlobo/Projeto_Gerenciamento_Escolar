@@ -11,6 +11,9 @@ import CalendarPage from './pages/CalendarPage';
 import CheckinPage from './pages/CheckinPage';
 import DashboardPage from './pages/DashboardPage';
 import ImportPage from './pages/ImportPage';
+import MyDataPage from './pages/MyDataPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
+import AccessLogTable from './components/AccessLogTable';
 import PortalPage from './pages/PortalPage';
 import ReportsPage from './pages/ReportsPage';
 import StudentDetailPage from './pages/StudentDetailPage';
@@ -64,6 +67,8 @@ function Sidebar() {
     { to: '/subjects', label: 'Disciplinas', icon: '▧' },
     { to: '/import', label: 'Importação', icon: '⇪' },
     { to: '/users', label: 'Usuários', icon: '♙' },
+    { to: '/access-log', label: 'Registro LGPD', icon: '▥' },
+    { to: '/meus-dados', label: 'Privacidade', icon: '◇' },
   ];
   const links = allLinks.filter((link) => canView(user, link.to));
   return <>
@@ -100,6 +105,13 @@ function HomePage() {
   return isFamily(user) ? <PortalPage /> : <DashboardPage />;
 }
 
+function AccessLogPage() {
+  return <section className="page">
+    <div className="page-heading"><div><p className="eyebrow">LGPD · ART. 37</p><h1>Registro de acessos</h1><p className="muted">Quem consultou, exportou, alterou ou anonimizou dados pessoais de alunos.</p></div></div>
+    <AccessLogTable />
+  </section>;
+}
+
 function EmployeesPage() {
   const { user } = useAuth();
   return <CrudPage title="Funcionários" endpoint="/api/employees" fields={employeeFields} columns={['name', 'type', 'email', 'phone', 'position']} canEdit={canWrite(user, 'employees')} />;
@@ -114,6 +126,9 @@ export default function App() {
     <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route path="/verify-email" element={<VerifyEmailPage />} />
     <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
+    <Route path="/privacidade" element={<PrivacyPolicyPage />} />
+    <Route path="/meus-dados" element={<Page><MyDataPage /></Page>} />
+    <Route path="/access-log" element={<Page admin><AccessLogPage /></Page>} />
     <Route path="/" element={<Page><HomePage /></Page>} />
     <Route path="/portal" element={<Page><PortalPage /></Page>} />
     <Route path="/checkin" element={<Page><CheckinPage /></Page>} />

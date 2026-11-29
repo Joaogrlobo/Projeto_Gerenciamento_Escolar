@@ -1,7 +1,7 @@
 // Persistência SQL parametrizada de alunos.
 const { pool } = require('../config/db');
 
-const COLUMNS = 'id, registration, name, birth_date, address, contact, class_name, email, active, created_at';
+const COLUMNS = 'id, registration, name, birth_date, address, contact, class_name, email, active, created_at, anonymized_at';
 
 // Monta o WHERE a partir dos filtros já validados (busca, turma e lista de ids).
 function buildFilters({ search, className, ids } = {}) {
@@ -87,8 +87,21 @@ async function update(id, student, database = pool) {
     return rows[0];
 }
 
+// Anonimização (LGPD): troca os dados que identificam o aluno; id e turma ficam para o histórico acadêmico.
+async function anonymize(id, database = pool) {
+    const { rows } = await database.query(
+        `UPDATE students SET
+         registration = 'ANON-' || id, name = 'Aluno anonimizado #' || id,
+         birth_date = NULL, address = NULL, contact = NULL, email = NULL,
+         active = false, anonymized_at = now()
+         WHERE id = $1 AND anonymized_at IS NULL RETURNING ${COLUMNS}`,
+        [id]
+    );
+    return rows[0];
+}
+
 async function remove(id, database = pool) {
     return database.query('DELETE FROM students WHERE id=$1', [id]);
 }
 
-module.exports = { list, count, findById, findByEmail, findByGuardianEmail, create, update, remove };
+module.exports = { list, count, findById, findByEmail, findByGuardianEmail, create, update, anonymize, remove };

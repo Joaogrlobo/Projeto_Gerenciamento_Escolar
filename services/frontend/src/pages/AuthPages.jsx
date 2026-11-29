@@ -41,6 +41,7 @@ function GoogleButton({ from }) {
       href={`${API_URL}/api/auth/oauth/google/start`}
       onClick={() => { try { sessionStorage.setItem(OAUTH_FROM_KEY, from); } catch { /* sem sessionStorage */ } }}
     ><span className="google-mark" aria-hidden="true">G</span>Entrar com Google</a>
+    <p className="consent-note">Ao entrar com o Google pela primeira vez, uma conta de aluno é criada e você aceita a <Link to="/privacidade">Política de Privacidade</Link>.</p>
   </>;
 }
 
@@ -78,14 +79,20 @@ function AuthForm({ register = false }) {
   return <AuthLayout title={register ? 'Crie sua conta' : 'Bem-vindo de volta'} subtitle={register ? 'Preencha seus dados para começar.' : 'Entre para acessar o sistema escolar.'}>
     {location.state?.registered && <div className="alert alert-success">Cadastro realizado. Enviamos um link de confirmação para o seu e-mail. Você já pode entrar com seu e-mail e senha.</div>}
     {location.state?.passwordReset && <div className="alert alert-success">Senha redefinida. Entre com a nova senha.</div>}
+    {location.state?.accountDeleted && <div className="alert alert-success">Sua conta foi excluída e seus dados de acesso foram anonimizados.</div>}
     {!register && oauthError && <div className="alert alert-error" role="alert">Não foi possível entrar com o Google: {oauthError}</div>}
     {error && <div className="alert alert-error" role="alert">{error}</div>}
     <form onSubmit={submit}>
       {fields.map((field) => <label className="field" key={field.name}><span>{field.label}</span><input required type={field.type} minLength={register && field.name === 'password' ? 6 : undefined} autoComplete={field.name === 'password' ? register ? 'new-password' : 'current-password' : field.name} value={values[field.name] || ''} onChange={(event) => setValues({ ...values, [field.name]: event.target.value })} /></label>)}
+      {register && <label className="check-field consent-field">
+        <input required type="checkbox" checked={values.accept_privacy_policy === true} onChange={(event) => setValues({ ...values, accept_privacy_policy: event.target.checked })} />
+        <span>Li e aceito a <Link to="/privacidade" target="_blank" rel="noopener">Política de Privacidade</Link>, que explica como a escola trata meus dados pessoais.</span>
+      </label>}
       {!register && <p className="auth-forgot"><Link to="/forgot-password">Esqueci minha senha</Link></p>}
       <button className="button button-wide" disabled={busy}>{busy ? 'Aguarde…' : register ? 'Criar conta' : 'Entrar'}</button>
     </form>
     {!register && <GoogleButton from={from} />}
+    {!register && <p className="consent-note"><Link to="/privacidade">Política de Privacidade</Link></p>}
     <p className="auth-switch">{register ? 'Já tem uma conta?' : 'Ainda não tem uma conta?'} <Link to={register ? '/login' : '/register'} state={location.state?.from ? { from: location.state.from } : undefined}>{register ? 'Entrar' : 'Cadastre-se'}</Link></p>
   </AuthLayout>;
 }
