@@ -61,4 +61,8 @@ async function markRead(email, ids = null) {
     await pool.query(sql, params);
 }
 
-module.exports = { insertMany, markEmailed, listByRecipient, countUnread, markRead };
+async function removeByStudent(studentId, db = pool) {
+    await db.query('DELETE FROM personal_notifications WHERE student_id = $1', [studentId]);
+}
+
+module.exports = { insertMany, markEmailed, listByRecipient, countUnread, markRead, removeByStudent };

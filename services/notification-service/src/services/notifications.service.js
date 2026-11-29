@@ -9,7 +9,7 @@ const { BadRequestError, ForbiddenError } = require('../errors/AppError');
 const { rolesFor } = require('./audience');
 const personal = require('./personal');
 
-const PROJECTION_TYPES = new Set(['student.contacts_updated', 'student.deleted']);
+const PROJECTION_TYPES = new Set(['student.contacts_updated', 'student.deleted', 'student.anonymized', 'user.anonymized']);
 const MAX_READ_IDS = 500;
 
 function logFailure(message, error) {
@@ -56,6 +56,10 @@ function formatMessage(type, data) {
             return `Aluno atualizado: ${subject(data, 'registration', 'studentId', 'student_id')}`;
         case 'student.deleted':
             return `Aluno removido: ${subject(data, 'registration', 'studentId', 'student_id')}`;
+        case 'student.anonymized':
+            return `Aluno anonimizado (LGPD): #${subject(data, 'studentId', 'student_id')}`;
+        case 'user.anonymized':
+            return `Conta excluída a pedido do titular (LGPD): perfil ${subject(data, 'role')}`;
         case 'employee.created':
             return `Funcionário cadastrado: ${subject(data, 'name', 'employeeId', 'employee_id')}`;
         case 'employee.updated':
@@ -87,13 +91,24 @@ function formatMessage(type, data) {
     }
 }
 
-async function applyProjection(type, data, occurredAt, client) {
+async function applyProjection(type, data, { eventId, occurredAt }, client) {
     if (type === 'student.contacts_updated') {
         const contact = personal.contactFromEvent(data);
         if (contact) await contactsRepository.upsert({ ...contact, updatedAt: occurredAt }, client);
     } else if (type === 'student.deleted') {
         const studentId = personal.toId(data.studentId ?? data.student_id);
         if (studentId) await contactsRepository.remove(studentId, client);
+    } else if (type === 'student.anonymized') {
+        // Anonimização (LGPD) chega aqui por evento: some a cópia dos contatos, as notificações
+        // pessoais do aluno e o nome dele no histórico de eventos.
+        const studentId = personal.toId(data.studentId ?? data.student_id);
+        if (!studentId) return;
+        await contactsRepository.remove(studentId, client);
+        await personalRepository.removeByStudent(studentId, client);
+        await notificationsRepository.redactStudent(studentId, eventId, client);
+    } else if (type === 'user.anonymized') {
+        const userId = personal.toId(data.userId ?? data.user_id);
+        if (userId) await notificationsRepository.removeCursor(userId, client);
     }
 }
 
@@ -177,7 +192,7 @@ async function recordEvent(event) {
     const result = await db.withTransaction(async client => {
         const row = await notificationsRepository.insert(record, client);
         if (!row) return null;
-        await applyProjection(event.type, payload, record.occurredAt, client);
+        await applyProjection(event.type, payload, record, client);
         const created = draft ? await createPersonal(eventId, event.type, draft, client) : [];
         return { row, created };
     });
