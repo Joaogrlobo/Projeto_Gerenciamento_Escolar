@@ -218,6 +218,20 @@ node scripts/seed-demo.js
 node scripts/e2e-test.js
 ```
 
+## Teste de carga (JMeter)
+
+O plano `loadtest/distrischool.jmx` simula ao mesmo tempo a secretaria (consultas e relatório geral), professores (lançamento de notas e chamada), responsáveis e alunos (portal e avisos), sempre pelo gateway. As escritas vão para um aluno criado só para o teste e removido no fim. O JMeter roda em Docker, sem instalar nada:
+
+```bash
+node scripts/seed-demo.js
+# O gateway limita 300 requisições por minuto por IP; para a carga, suba o limite:
+GENERAL_RATE_LIMIT=1000000 docker compose up -d api-gateway
+./scripts/load-test.sh carga        # 50 usuários por 3 min; também: estresse (200) e rapido (10)
+docker compose up -d api-gateway    # volta o limite ao normal
+```
+
+O resumo sai no terminal e o relatório HTML em `loadtest/results/<data>-<perfil>/report/index.html`. Acompanhe ao vivo no Grafana: o script marca o início e o fim no dashboard. Resultados medidos (50 usuários: 45 req/s, 0% de erros, p95 de 41 ms; 200 usuários: cerca de 200 req/s, 0% de erros) e a análise do gargalo estão em [docs/testes-de-carga.md](docs/testes-de-carga.md).
+
 ## Pipeline (GitHub Actions)
 
 O workflow `.github/workflows/ci.yml` roda em todo pull request e em cada push na `main`:
@@ -226,13 +240,13 @@ O workflow `.github/workflows/ci.yml` roda em todo pull request e em cada push n
 |---|---|
 | Unitários | `npm ci` e `npm test` dos sete serviços backend, mais `npm audit` informativo |
 | Scripts | Teste do seed de usuários e sintaxe dos scripts bash e Node |
-| Monitoramento e manifests | Cópias de `metrics.js` iguais, `promtool` (configuração e testes dos alertas), JSON do dashboard e `kubeconform` nos manifests |
+| Monitoramento e manifests | Cópias de `metrics.js` iguais, `promtool` (configuração e testes dos alertas), JSON do dashboard, XML do plano do JMeter e `kubeconform` nos manifests |
 | Frontend | `npm run build` do frontend |
 | Migrations | `scripts/ci/check-migrations.sh`: bancos novos, bancos antigos com dados e idempotência |
 | Integração | Compose completo, dados de demonstração, teste de ponta a ponta, `check-monitoring.sh` e `smoke-test.ps1` |
 | Padrão de commits | Conventional Commits (`feat:`, `fix:`, `docs:`...) nos pull requests |
 
-O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
+O teste de carga (`.github/workflows/load-test.yml`) roda só manualmente (Actions > Teste de carga > Run workflow), com o perfil escolhido, e anexa o relatório do JMeter à execução. O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
 
 ## Atualizando um ambiente já existente
 
@@ -253,12 +267,13 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 - [Arquitetura em camadas e serviços](docs/arquitetura-camadas.md)
 - [Contratos da API, endpoints e perfis](docs/api.md)
 - [RabbitMQ, filas e eventos](docs/mensageria.md)
+- [Testes de carga: cenários, resultados e gargalos](docs/testes-de-carga.md)
 
 ## Estrutura
 
 ```text
 .
-├── .github/              # workflows de CI e caos, Dependabot
+├── .github/              # workflows de CI, caos e teste de carga, Dependabot
 ├── docs/
 ├── infra/
 │   ├── flyway/           # Dockerfile, migrate-all.sh e sql/<banco>/V*.sql
@@ -266,9 +281,11 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 │   ├── postgres/         # init.sql (cria os seis bancos)
 │   └── prometheus/       # prometheus.yml (Compose), prometheus-k8s.yml, alertas e seus testes
 ├── k8s/
+├── loadtest/             # plano do JMeter (distrischool.jmx) e Dockerfile da imagem; results/ fica fora do Git
 ├── scripts/
 │   ├── ci/               # check-migrations.sh, check-monitoring.sh e esquemas antigos
 │   ├── e2e-test.js
+│   ├── load-test.sh      # teste de carga com o JMeter
 │   └── smoke-test.ps1
 └── services/
     ├── api-gateway/
@@ -300,4 +317,4 @@ Cada serviço de domínio mantém seu próprio banco de dados e expõe endpoints
 
 - **Entrega 2 (E2):** API Gateway, serviços acadêmico e administrativo, mensageria RabbitMQ, notificações e frontend básico.
 - **Entrega 3 (E3, implementada):** Circuit Breaker, retentativas, outbox transacional, DLQ e notificações em tempo real por WebSocket.
-- **Entrega 4 (E4):** CI com GitHub Actions, migrations com Flyway e monitoramento com Prometheus e Grafana (implementados), testes de carga, documentação final e vídeo de apresentação.
+- **Entrega 4 (E4):** CI com GitHub Actions, migrations com Flyway, monitoramento com Prometheus e Grafana e testes de carga com JMeter (implementados), deploy contínuo, documentação final e vídeo de apresentação.
