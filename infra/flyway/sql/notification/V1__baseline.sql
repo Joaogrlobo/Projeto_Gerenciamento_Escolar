@@ -1,5 +1,6 @@
-// Esquema SQL do log de notificações, da projeção de contatos e das notificações pessoais.
-module.exports = `CREATE TABLE IF NOT EXISTS event_log (
+-- Esquema inicial do notification-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
+CREATE TABLE IF NOT EXISTS event_log (
   event_id TEXT UNIQUE NOT NULL,
   type TEXT NOT NULL,
   message TEXT NOT NULL,
@@ -41,4 +42,4 @@ CREATE TABLE IF NOT EXISTS personal_notifications (
 );
 
 CREATE INDEX IF NOT EXISTS personal_notifications_recipient_idx
-  ON personal_notifications (recipient_email, created_at DESC);`;
+  ON personal_notifications (recipient_email, created_at DESC);

@@ -1,5 +1,5 @@
-// Esquema do banco do serviço administrativo, executado no boot (idempotente).
-module.exports = `
+-- Esquema inicial do administrative-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
 CREATE TABLE IF NOT EXISTS classes (
   id SERIAL PRIMARY KEY,
   name VARCHAR(80) NOT NULL,
@@ -66,4 +66,3 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   envelope JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-`;

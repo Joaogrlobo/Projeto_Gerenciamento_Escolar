@@ -1,13 +1,12 @@
-// Inicializa o esquema acadêmico, inicia mensageria e escuta na porta configurada.
+// Aguarda o banco (esquema criado pelo Flyway), inicia mensageria e escuta na porta configurada.
 const app = require('./app');
 const config = require('./config/env');
 const { init, pool } = require('./config/db');
-const schema = require('./database/schema');
 const { connect, publish } = require('./messaging/rabbit');
 const { createRelay } = require('./messaging/relay');
 
 async function start() {
-    await init(schema);
+    await init('SELECT 1');
     connect();
     createRelay({ pool, publish }).start();
     const server = app.listen(config.port, () => {

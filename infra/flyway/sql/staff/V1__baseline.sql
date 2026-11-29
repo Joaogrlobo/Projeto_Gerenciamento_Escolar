@@ -1,5 +1,6 @@
-// Esquema SQL da tabela de funcionários.
-module.exports = `CREATE TABLE IF NOT EXISTS employees (
+-- Esquema inicial do staff-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
+CREATE TABLE IF NOT EXISTS employees (
   id SERIAL PRIMARY KEY,
   type VARCHAR(20) NOT NULL CHECK (type IN ('teacher','admin_staff')),
   name VARCHAR(120) NOT NULL,
@@ -18,4 +19,4 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   type TEXT NOT NULL,
   envelope JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);`;
+);

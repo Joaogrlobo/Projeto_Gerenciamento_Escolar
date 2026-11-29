@@ -1,5 +1,6 @@
-// Esquema SQL idempotente de alunos, responsáveis, documentos e outbox.
-module.exports = `CREATE TABLE IF NOT EXISTS students (
+-- Esquema inicial do student-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
+CREATE TABLE IF NOT EXISTS students (
   id SERIAL PRIMARY KEY,
   registration VARCHAR(30) UNIQUE NOT NULL,
   name VARCHAR(120) NOT NULL,
@@ -45,4 +46,4 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   type TEXT NOT NULL,
   envelope JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);`;
+);

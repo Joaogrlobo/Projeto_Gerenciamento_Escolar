@@ -25,6 +25,17 @@ services:
       timeout: 5s
       retries: 20
 
+  # Flyway: aplica as migrations de infra/flyway/sql nos seis bancos e termina. Os serviços só sobem depois.
+  db-migrate:
+    build: ./infra/flyway
+    environment:
+      DB_HOST: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
   mailpit:
     image: axllent/mailpit:v1.21
     ports: [ "8025:8025" ]
@@ -50,6 +61,7 @@ services:
     expose: [ "3001" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
   student-service:
@@ -62,6 +74,7 @@ services:
     expose: [ "3002" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
   staff-service:
@@ -74,6 +87,7 @@ services:
     expose: [ "3003" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
   administrative-service:
@@ -87,6 +101,7 @@ services:
     expose: [ "3005" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       staff-service: { condition: service_started }
 
@@ -103,6 +118,7 @@ services:
     expose: [ "3004" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       student-service: { condition: service_started }
       administrative-service: { condition: service_started }
@@ -124,6 +140,7 @@ services:
     expose: [ "3006" ]
     depends_on:
       postgres: { condition: service_healthy }
+      db-migrate: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
 
   api-gateway:

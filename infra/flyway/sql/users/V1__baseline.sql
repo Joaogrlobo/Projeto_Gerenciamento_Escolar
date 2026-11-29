@@ -1,5 +1,6 @@
-// Esquema SQL idempotente de usuários, tokens de conta e outbox.
-module.exports = `CREATE TABLE IF NOT EXISTS users (
+-- Esquema inicial do user-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
+CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(160) UNIQUE NOT NULL,
@@ -33,4 +34,4 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   type TEXT NOT NULL,
   envelope JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);`;
+);

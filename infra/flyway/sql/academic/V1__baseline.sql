@@ -1,5 +1,5 @@
-// Esquema SQL para inscrições, notas, médias, frequência e idempotência.
-module.exports = `
+-- Esquema inicial do academic-service, igual ao que o serviço criava no boot (idempotente: bancos antigos não perdem nada).
+
 CREATE TABLE IF NOT EXISTS academic_enrollments (
   id SERIAL PRIMARY KEY,
   student_id INTEGER NOT NULL,
@@ -93,4 +93,3 @@ CREATE TABLE IF NOT EXISTS outbox_events (
   envelope JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-`;
