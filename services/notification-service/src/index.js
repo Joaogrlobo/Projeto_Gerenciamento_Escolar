@@ -5,9 +5,11 @@ const { init } = require('./config/db');
 const schema = require('./database/schema');
 const { connect } = require('./messaging/rabbit');
 const { createHub } = require('./realtime/hub');
+const mailer = require('./mail/mailer');
 
 async function start() {
     await init(schema);
+    mailer.logStatus();
     const hub = createHub({ jwtSecret: config.jwtSecret });
     const server = app.listen(config.port, () => {
         console.log(`notification-service iniciado na porta ${config.port}`);
