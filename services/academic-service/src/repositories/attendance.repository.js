@@ -26,6 +26,7 @@ async function list(filters = {}) {
         ['date', 'attendance_date', '='],
         ['start_date', 'attendance_date', '>='],
         ['end_date', 'attendance_date', '<='],
+        ['academic_year', 'EXTRACT(YEAR FROM attendance_date)', '='],
         ['status', 'status', '=']
     ]) {
         if (filters[field] !== undefined) {
@@ -48,7 +49,8 @@ async function summarize(filters = {}) {
         ['student_id', 'student_id', '='],
         ['course_id', 'course_id', '='],
         ['start_date', 'attendance_date', '>='],
-        ['end_date', 'attendance_date', '<=']
+        ['end_date', 'attendance_date', '<='],
+        ['academic_year', 'EXTRACT(YEAR FROM attendance_date)', '=']
     ]) {
         if (filters[field] !== undefined) {
             values.push(filters[field]);

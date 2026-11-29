@@ -1,14 +1,19 @@
 // Consultas parametrizadas para notas e cálculo de médias ponderadas.
 const { pool } = require('../config/db');
 
+// Ano letivo da nota (aliases g = nota, e = inscrição): o da inscrição quando houver, senão o de criação.
+const GRADE_YEAR_SQL = `COALESCE(substring(e.academic_year FROM '^[0-9]{4}')::integer,
+    EXTRACT(YEAR FROM g.created_at)::integer)`;
+
 async function list(filters = {}) {
     const clauses = [];
     const values = [];
     for (const [field, column] of [
-        ['enrollment_id', 'enrollment_id'],
-        ['student_id', 'student_id'],
-        ['course_id', 'course_id'],
-        ['subject', 'subject']
+        ['enrollment_id', 'g.enrollment_id'],
+        ['student_id', 'g.student_id'],
+        ['course_id', 'g.course_id'],
+        ['subject', 'g.subject'],
+        ['academic_year', GRADE_YEAR_SQL]
     ]) {
         if (filters[field] !== undefined) {
             values.push(filters[field]);
@@ -17,7 +22,9 @@ async function list(filters = {}) {
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const result = await pool.query(
-        `SELECT * FROM academic_grades ${where} ORDER BY created_at DESC, id DESC`,
+        `SELECT g.* FROM academic_grades g
+         LEFT JOIN academic_enrollments e ON e.id = g.enrollment_id
+         ${where} ORDER BY g.created_at DESC, g.id DESC`,
         values
     );
     return result.rows;
@@ -110,6 +117,7 @@ async function findAverage(studentId, subject) {
 }
 
 module.exports = {
+    GRADE_YEAR_SQL,
     list,
     findById,
     findByEnrollment,

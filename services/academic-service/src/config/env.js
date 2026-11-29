@@ -14,5 +14,7 @@ module.exports = {
     corsOrigin: parseOrigins(process.env.CORS_ORIGIN),
     studentServiceUrl: process.env.STUDENT_SERVICE_URL,
     administrativeServiceUrl: process.env.ADMINISTRATIVE_SERVICE_URL,
+    staffServiceUrl: process.env.STAFF_SERVICE_URL || 'http://staff-service:3003',
+    schoolTimezone: process.env.SCHOOL_TIMEZONE || 'America/Sao_Paulo',
     rabbitmqUrl: process.env.RABBITMQ_URL
 };

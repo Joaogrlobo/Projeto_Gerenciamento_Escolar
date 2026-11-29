@@ -17,6 +17,7 @@
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
     "opossum": "^9.0.0",
+    "pdfkit": "^0.21.0",
     "pg": "^8.11.0"
   }
 }

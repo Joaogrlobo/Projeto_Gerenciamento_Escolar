@@ -4,6 +4,7 @@ const dependencies = require('../clients/dependencies.client');
 const { publishEvent } = require('../messaging/publisher');
 const { withTransaction } = require('../config/db');
 const { BadRequestError } = require('../errors/AppError');
+const { parseAcademicYear } = require('../utils/academic');
 
 const VALID_STATUSES = new Set(['present', 'absent', 'late', 'excused']);
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -26,7 +27,8 @@ async function list(filters) {
         ...filters,
         student_id: filters.student_id ?? filters.studentId,
         course_id: filters.course_id ?? filters.class_id ?? filters.classId,
-        date: filters.date ?? filters.attendance_date
+        date: filters.date ?? filters.attendance_date,
+        academic_year: parseAcademicYear(filters.academic_year ?? filters.academicYear)
     };
     for (const field of ['student_id', 'course_id']) {
         if (normalized[field] !== undefined && !validId(normalized[field])) {
@@ -52,6 +54,7 @@ async function summarize(filters, authorization) {
         ...filters,
         student_id: filters.student_id ?? filters.studentId,
         course_id: filters.course_id ?? filters.class_id ?? filters.classId,
+        academic_year: parseAcademicYear(filters.academic_year ?? filters.academicYear),
         ...(filters.date ? { start_date: filters.date, end_date: filters.date } : {})
     };
     for (const field of ['student_id', 'course_id']) {

@@ -62,6 +62,25 @@ CREATE INDEX IF NOT EXISTS academic_attendance_summary_idx
 CREATE INDEX IF NOT EXISTS academic_attendance_date_idx
   ON academic_attendance (attendance_date);
 
+CREATE INDEX IF NOT EXISTS academic_attendance_course_date_idx
+  ON academic_attendance (course_id, attendance_date);
+
+-- Chamada por QR Code: só o sha256 do token é guardado.
+CREATE TABLE IF NOT EXISTS academic_attendance_sessions (
+  id SERIAL PRIMARY KEY,
+  course_id INTEGER NOT NULL,
+  attendance_date DATE NOT NULL,
+  subject VARCHAR(120),
+  token_hash CHAR(64) UNIQUE NOT NULL,
+  created_by INTEGER,
+  expires_at TIMESTAMPTZ NOT NULL,
+  closed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS academic_attendance_sessions_course_idx
+  ON academic_attendance_sessions (course_id, attendance_date);
+
 CREATE TABLE IF NOT EXISTS academic_processed_events (
   event_id VARCHAR(200) PRIMARY KEY,
   processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
