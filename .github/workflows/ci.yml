@@ -65,6 +65,13 @@ jobs:
           for file in scripts/*.js; do
             node --check "$file"
           done
+      # Com acentos, o custom-data chega corrompido ao Azure e o cloud-init ignora a configuração inteira.
+      - name: cloud-init do Azure só com ASCII
+        run: |
+          if LC_ALL=C grep -nP '[^\x00-\x7F]' infra/azure/cloud-init.yaml; then
+            echo "infra/azure/cloud-init.yaml tem caracteres não ASCII" >&2
+            exit 1
+          fi
 
   # Configurações do monitoramento e manifests do Kubernetes, sem subir nada.
   monitoring-config:
