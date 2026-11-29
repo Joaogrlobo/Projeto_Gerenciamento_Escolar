@@ -5,15 +5,31 @@
 #   - as regras de alerta carregadas e as métricas de cada painel existindo;
 #   - o Grafana com a fonte de dados funcionando e o dashboard provisionado.
 # Variáveis: PROMETHEUS_URL (padrão http://localhost:9090), GRAFANA_URL (http://localhost:3030),
-#            GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD (padrão admin/admin).
+#            GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD (padrão admin/admin),
+#            SCRAPE_WAIT_SECONDS (padrão 60: quanto esperar as métricas aparecerem).
 set -euo pipefail
 
 PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:9090}"
 GRAFANA_URL="${GRAFANA_URL:-http://localhost:3030}"
 GRAFANA_AUTH="${GRAFANA_ADMIN_USER:-admin}:${GRAFANA_ADMIN_PASSWORD:-admin}"
+SCRAPE_WAIT_SECONDS="${SCRAPE_WAIT_SECONDS:-60}"
 
 fail() { echo "FALHA: $1" >&2; exit 1; }
-query() { curl -fsS "$PROMETHEUS_URL/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result | length'; }
+query() { curl -fsS "$PROMETHEUS_URL/api/v1/query" --data-urlencode "query=$1" | jq -r '.data.result | length' || echo 0; }
+
+# O tráfego recém-gerado só chega ao Prometheus no scrape seguinte (a cada 15 s). Repete a consulta até
+# o resultado ter ao menos <mínimo> séries (ou exatamente <exato>), dentro do prazo comum a todas.
+wait_for_series() {
+    local expr="$1" minimum="${2:-1}" exact="${3:-}" count
+    while :; do
+        count="$(query "$expr")"
+        if [ -n "$exact" ]; then [ "$count" = "$exact" ] && return 0
+        else [ "$count" -ge "$minimum" ] && return 0
+        fi
+        [ "$SECONDS" -ge "$metrics_deadline" ] && return 1
+        sleep 5
+    done
+}
 
 echo "==> Alvos do Prometheus"
 for attempt in $(seq 1 30); do
@@ -33,7 +49,8 @@ rules="$(curl -fsS "$PROMETHEUS_URL/api/v1/rules" | jq '[.data.groups[].rules[] 
 [ "$rules" -ge 8 ] || fail "esperava 8 regras de alerta saudáveis, há $rules"
 echo "OK: $rules regras"
 
-echo "==> Métricas usadas no dashboard"
+echo "==> Métricas usadas no dashboard (espera até ${SCRAPE_WAIT_SECONDS}s pelo scrape)"
+metrics_deadline=$((SECONDS + SCRAPE_WAIT_SECONDS))
 for expr in \
     'up{job="servicos"} == 1' \
     'http_request_duration_seconds_count{service="api-gateway",route="/api/students"}' \
@@ -45,9 +62,9 @@ for expr in \
     'rabbitmq_queue_messages{queue="distrischool.dlq"}' \
     'pg_stat_database_numbackends{datname="students_db"}' \
     'nodejs_eventloop_lag_p99_seconds'; do
-    [ "$(query "$expr")" -gt 0 ] || fail "sem dados para: $expr"
+    wait_for_series "$expr" || fail "sem dados para: $expr (esperou ${SCRAPE_WAIT_SECONDS}s)"
 done
-[ "$(query 'up{job="servicos"} == 1')" = 7 ] || fail "esperava os sete serviços com up == 1"
+wait_for_series 'up{job="servicos"} == 1' 1 7 || fail "esperava os sete serviços com up == 1"
 # Rótulos de rota nunca levam ids: o número de séries não pode crescer com os dados.
 if [ "$(query 'http_request_duration_seconds_count{route=~".*/[0-9]+(/.*)?"}')" != 0 ]; then
     fail "há rótulos de rota com id numérico"
