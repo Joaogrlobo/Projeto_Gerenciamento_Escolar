@@ -16,6 +16,7 @@ Sistema distribuído para gestão escolar com API Gateway, serviços administrat
 | RabbitMQ Management | 15672 | Administração e inspeção das filas |
 | Mailpit | 8025 | Caixa de entrada de testes com os e-mails enviados pelo sistema |
 | PostgreSQL | 5432 | Persistência em bancos separados por serviço |
+| `db-migrate` | — | Flyway: aplica as migrations nos seis bancos e termina antes dos serviços subirem |
 | Frontend | 3000 | Interface web |
 
 As portas internas dos serviços não são publicadas pelo Compose; o acesso de cliente deve ocorrer pelo gateway.
@@ -37,7 +38,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-O PostgreSQL e o RabbitMQ possuem verificações de saúde. Os serviços dependentes aguardam as condições declaradas no Compose. Para encerrar o ambiente:
+O PostgreSQL e o RabbitMQ possuem verificações de saúde. O `db-migrate` aplica as migrations do Flyway e os serviços com banco só iniciam depois que ele termina com sucesso. Os demais aguardam as condições declaradas no Compose. Para encerrar o ambiente:
 
 ```powershell
 docker compose down
@@ -61,19 +62,46 @@ Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (profes
 
 ## Kubernetes (Minikube)
 
-Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ e os oito serviços de aplicação. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos:
+Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ, o Job de migrations e os oito serviços de aplicação. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos nesta ordem. O Job `db-migrate` (Flyway) precisa terminar **antes** dos serviços, porque eles não criam mais tabelas ao iniciar:
 
 ```powershell
 $services = @('user-service', 'student-service', 'staff-service', 'academic-service', 'administrative-service', 'notification-service', 'api-gateway', 'frontend')
 foreach ($service in $services) {
     minikube image build -t "distrischool/$service`:0.4" "services\$service"
 }
+minikube image build -t "distrischool/db-migrate:0.4" infra\flyway
+
+kubectl apply -f k8s/00-namespace.yaml
+# Crie aqui o Secret distrischool-secrets (veja acima).
+kubectl apply -f k8s/postgres-init.yaml -f k8s/10-postgres.yaml
+kubectl -n distrischool rollout status deployment/postgres --timeout=180s
+kubectl -n distrischool delete job db-migrate --ignore-not-found
+kubectl apply -f k8s/20-db-migrate-job.yaml
+kubectl -n distrischool wait --for=condition=complete job/db-migrate --timeout=300s
 kubectl apply -f k8s/
 ```
+
+Um Job não aceita mudança de imagem depois de criado: por isso o `delete job` antes de aplicar uma versão nova das migrations.
 
 O manifest `k8s/mailpit.yaml` sobe o servidor de e-mail de testes. Para o login com Google, acrescente ao Secret as chaves opcionais `google-client-id` e `google-client-secret`.
 
 O ConfigMap `postgres-init` cria os seis bancos ao inicializar um volume PostgreSQL vazio; atualizar o ConfigMap não recria bancos em um volume já inicializado.
+
+## Banco de dados e migrations (Flyway)
+
+O esquema de cada banco é versionado em `infra/flyway/sql/<banco>/V<n>__descricao.sql` e aplicado pelo Flyway: serviço `db-migrate` no Compose e Job `db-migrate` no Kubernetes. Os serviços **não criam mais tabelas ao iniciar**; no boot, só esperam o banco responder.
+
+- Para mudar o esquema, crie uma migration nova (por exemplo, `V3__nova_coluna.sql`) na pasta do banco. Nunca edite uma migration já aplicada: o Flyway recusa a alteração.
+- Bancos criados antes do Flyway (pelos antigos `schema.js`) são marcados como baseline 0 na primeira execução. A `V1__baseline.sql` é idempotente (`IF NOT EXISTS`), então nenhum dado é perdido. Contas que já existiam continuam com o e-mail verificado.
+- `V1` de cada banco: o esquema que o serviço criava no boot. `students/V2`: índices trigram (`pg_trgm`) para a busca de alunos por nome, matrícula, turma e e-mail, e índice para a ordenação estável da paginação.
+- Para rodar só as migrations: `docker compose run --rm db-migrate`.
+- Para validar as migrations (bancos novos, bancos antigos com dados e segunda execução sem efeito), use um Postgres descartável, porque o script apaga os bancos:
+
+```bash
+docker run -d --rm --name pg-check -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16-alpine
+ALLOW_DROP_DATABASES=1 PGPORT=55432 FLYWAY_NETWORK=host ./scripts/ci/check-migrations.sh
+docker stop pg-check
+```
 
 ## Smoke test
 
@@ -94,6 +122,30 @@ bash scripts/chaos-test.sh
 ```
 
 Ele cobre a configuração das filas, a abertura e o fechamento do Circuit Breaker, o envio de eventos após uma queda do RabbitMQ, a retenção de mensagens com o serviço de notificações parado e o desvio de mensagens inválidas para a DLQ. Imprime `PASS`/`FAIL`, religa o que parou e remove os dados que criou. A mensagem inválida do último caso permanece na DLQ.
+
+## Teste de ponta a ponta
+
+Com o ambiente ativo e os dados de demonstração carregados, o script percorre pelo gateway os cabeçalhos de segurança, a conta (cadastro, verificação de e-mail, recuperação de senha, OAuth), alunos (paginação, exportação, documentos, responsáveis), o portal da família, a chamada por QR code, as notificações para pais, os relatórios, o calendário e a importação. Os e-mails são lidos do Mailpit. Depende dos dados de demonstração e para com aviso se eles não existirem. Ele cria registros de teste e não os remove; use só em ambiente local. Pode rodar várias vezes no mesmo banco: cada execução abre a chamada por QR numa data ainda sem frequência e, se o limite de logins por minuto for atingido, espera a janela liberar.
+
+```bash
+node scripts/seed-demo.js
+node scripts/e2e-test.js
+```
+
+## Pipeline (GitHub Actions)
+
+O workflow `.github/workflows/ci.yml` roda em todo pull request e em cada push na `main`:
+
+| Job | O que faz |
+|---|---|
+| Unitários | `npm ci` e `npm test` dos sete serviços backend, mais `npm audit` informativo |
+| Scripts | Teste do seed de usuários e sintaxe dos scripts bash e Node |
+| Frontend | `npm run build` do frontend |
+| Migrations | `scripts/ci/check-migrations.sh`: bancos novos, bancos antigos com dados e idempotência |
+| Integração | Compose completo, dados de demonstração, teste de ponta a ponta e `smoke-test.ps1` |
+| Padrão de commits | Conventional Commits (`feat:`, `fix:`, `docs:`...) nos pull requests |
+
+O teste de caos (`.github/workflows/chaos.yml`) é demorado: roda manualmente (Actions > Chaos > Run workflow) e toda segunda-feira às 6h UTC. O Dependabot (`.github/dependabot.yml`) abre pull requests semanais de atualização das dependências npm, das actions e da imagem do Flyway.
 
 ## Atualizando um ambiente já existente
 
@@ -119,10 +171,15 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
 
 ```text
 .
+├── .github/              # workflows de CI e caos, Dependabot
 ├── docs/
-├── infra/postgres/
+├── infra/
+│   ├── flyway/           # Dockerfile, migrate-all.sh e sql/<banco>/V*.sql
+│   └── postgres/         # init.sql (cria os seis bancos)
 ├── k8s/
 ├── scripts/
+│   ├── ci/               # check-migrations.sh e esquemas antigos para o teste
+│   ├── e2e-test.js
 │   └── smoke-test.ps1
 └── services/
     ├── api-gateway/
@@ -134,14 +191,13 @@ Depois de `git pull`, sempre suba com `--build`; sem ele, o Docker reaproveita a
     │       ├── app.js, index.js
     │       ├── config/       # env.js, db.js
     │       ├── controllers/
-    │       ├── database/     # schema.js
     │       ├── errors/
     │       ├── middlewares/
     │       ├── repositories/
     │       ├── routes/
     │       └── services/     # inclui o seed administrativo
     ├── student-service/
-    │   └── src/              # app, config, controllers, database,
+    │   └── src/              # app, config, controllers,
     │                         # errors, middlewares, repositories, routes, services
     ├── staff-service/
     │   └── src/              # mesma organização em camadas do student-service
@@ -154,4 +210,4 @@ Cada serviço de domínio mantém seu próprio banco de dados e expõe endpoints
 
 - **Entrega 2 (E2):** API Gateway, serviços acadêmico e administrativo, mensageria RabbitMQ, notificações e frontend básico.
 - **Entrega 3 (E3, implementada):** Circuit Breaker, retentativas, outbox transacional, DLQ e notificações em tempo real por WebSocket.
-- **Entrega 4 (E4):** CI/CD com GitHub Actions, monitoramento Prometheus/Grafana, testes de carga, documentação final e vídeo de apresentação.
+- **Entrega 4 (E4):** CI com GitHub Actions e migrations com Flyway (implementados), monitoramento Prometheus/Grafana, testes de carga, documentação final e vídeo de apresentação.
