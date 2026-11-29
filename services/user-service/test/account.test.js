@@ -142,7 +142,7 @@ test('public register creates unverified user and emails a 48h verification link
     const tokens = stub(t, userTokensRepository, 'create');
     const mails = stub(t, mailer, 'sendMail', async () => true);
     const url = await startServer(t, app);
-    const response = await fetch(`${url}/auth/register`, json({ name: 'Ana', email: 'Ana@Escola.test', password: 'segredo1', role: 'admin' }));
+    const response = await fetch(`${url}/auth/register`, json({ name: 'Ana', email: 'Ana@Escola.test', password: 'segredo1', role: 'admin', accept_privacy_policy: true }));
     assert.equal(response.status, 201);
     const body = await response.json();
     assert.equal(body.role, 'student');

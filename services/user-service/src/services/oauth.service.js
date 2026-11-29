@@ -6,6 +6,7 @@ const config = require('../config/env');
 const google = require('../clients/google.client');
 const usersRepository = require('../repositories/users.repository');
 const { issueSession } = require('./session.service');
+const { PRIVACY_POLICY_VERSION } = require('./privacy.service');
 const { publishEvent } = require('../messaging/publisher');
 const { withTransaction } = require('../config/db');
 const { BadRequestError, ConflictError, ServiceUnavailableError } = require('../errors/AppError');
@@ -82,6 +83,7 @@ function findOrCreateUser(profile) {
                 user = await usersRepository.linkOAuth(existing.id, PROVIDER, subject, client);
             } else {
                 // Senha aleatória: a conta só entra pelo Google até o usuário redefinir a senha.
+                // O botão do Google avisa que continuar significa aceitar a política de privacidade.
                 const passwordHash = await bcrypt.hash(randomBytes(32).toString('base64url'), 10);
                 user = await usersRepository.create({
                     name: displayName(profile, email),
@@ -90,7 +92,8 @@ function findOrCreateUser(profile) {
                     role: 'student',
                     emailVerified: true,
                     oauthProvider: PROVIDER,
-                    oauthSubject: subject
+                    oauthSubject: subject,
+                    privacyPolicyVersion: PRIVACY_POLICY_VERSION
                 }, client);
                 await publishEvent('user.registered', { userId: user.id, role: user.role }, client);
             }

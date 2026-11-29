@@ -1,6 +1,7 @@
 // Adaptador HTTP dos endpoints de autenticação e de recuperação/verificação de conta.
 const usersService = require('../services/users.service');
 const accountService = require('../services/account.service');
+const privacyService = require('../services/privacy.service');
 
 async function register(req, res) {
     const user = await usersService.registerUser(req.body ?? {});
@@ -38,4 +39,14 @@ async function refresh(req, res) {
     res.json(await accountService.refresh(req.user));
 }
 
-module.exports = { register, login, me, forgotPassword, resetPassword, verifyEmail, resendVerification, refresh };
+async function myData(req, res) {
+    res.set('Cache-Control', 'no-store');
+    res.json(await privacyService.exportMyData(req.user));
+}
+
+async function deleteMe(req, res) {
+    await privacyService.deleteMyAccount(req.user, req.body ?? {});
+    res.status(204).end();
+}
+
+module.exports = { register, login, me, myData, deleteMe, forgotPassword, resetPassword, verifyEmail, resendVerification, refresh };

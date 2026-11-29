@@ -123,7 +123,7 @@ test('registerUser does not commit when outbox insert fails', async () => {
     const original = pool.connect;
     pool.connect = fake.connect;
     try {
-        await assert.rejects(service.registerUser({ name: 'Ana', email: 'a@b.c', password: 'segredo1', role: 'student' }));
+        await assert.rejects(service.registerUser({ name: 'Ana', email: 'a@b.c', password: 'segredo1', role: 'student', accept_privacy_policy: true }));
     } finally {
         pool.connect = original;
     }
@@ -138,7 +138,7 @@ test('registerUser commits entity and outbox together', async () => {
     const original = pool.connect;
     pool.connect = fake.connect;
     try {
-        await service.registerUser({ name: 'Ana', email: 'a@b.c', password: 'segredo1', role: 'student' });
+        await service.registerUser({ name: 'Ana', email: 'a@b.c', password: 'segredo1', role: 'student', accept_privacy_policy: true });
     } finally {
         pool.connect = original;
     }

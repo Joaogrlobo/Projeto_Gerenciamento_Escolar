@@ -81,7 +81,7 @@ const tokenFrom = (mail) => /token=([A-Za-z0-9_-]+)/.exec(mail?.Text || '')?.[1]
 
   // Cadastro público + verificação + recuperação de senha
   const email = `e2e-${run}@example.com`;
-  const reg = await call('POST', '/api/auth/register', { body: { name: 'E2E', email, password: 'senha123' } });
+  const reg = await call('POST', '/api/auth/register', { body: { name: 'E2E', email, password: 'senha123', accept_privacy_policy: true } });
   check('cadastro público', reg.status === 201, String(reg.status));
   let tok = await login(email, 'senha123');
   check('login sem e-mail verificado é permitido e marcado false', payload(tok).email_verified === false);
