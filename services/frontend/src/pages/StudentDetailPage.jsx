@@ -61,7 +61,7 @@ function GuardiansSection({ studentId, initial, canEdit }) {
 
   return <>
     <ErrorMessage>{error}</ErrorMessage><SuccessMessage>{message}</SuccessMessage>
-    <div className={`content-grid${canEdit ? '' : ' content-grid-single'}`}>
+    <div className={`content-grid content-grid-list-first${canEdit ? '' : ' content-grid-single'}`}>
       {canEdit && <form className="panel form-panel" onSubmit={submit}><h2>Adicionar responsável</h2>
         <label className="field"><span>Nome completo</span><input required maxLength={120} value={values.name || ''} onChange={(event) => setValues({ ...values, name: event.target.value })} /></label>
         <label className="field"><span>E-mail</span><input required type="email" maxLength={160} value={values.email || ''} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
@@ -151,7 +151,7 @@ function DocumentsSection({ studentId, canUpload = true }) {
 
   return <>
     <ErrorMessage>{error}</ErrorMessage><SuccessMessage>{message}</SuccessMessage>
-    <div className={`content-grid${canUpload ? '' : ' content-grid-single'}`}>
+    <div className={`content-grid content-grid-list-first${canUpload ? '' : ' content-grid-single'}`}>
       {canUpload && <form className="panel form-panel" onSubmit={submit}><h2>Enviar documento</h2>
         <label className="field"><span>Tipo de documento</span><select required value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="">Selecione</option>{DOCUMENT_KINDS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}

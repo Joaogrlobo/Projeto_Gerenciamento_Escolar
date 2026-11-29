@@ -1,13 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { http } from '../api/client';
+
+// Datas puras chegam como "2012-08-19" ou "2012-08-19T00:00:00.000Z" (DATE serializado em UTC).
+// Lê o texto em vez de usar new Date(): à meia-noite UTC, o fuso do Brasil mostraria o dia anterior.
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/;
 
 function display(value) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'object') return JSON.stringify(value);
+  const date = typeof value === 'string' && value.match(DATE_ONLY);
+  if (date) return `${date[3]}/${date[2]}/${date[1]}`;
   return String(value);
 }
 
 const PAGE_SIZES = [10, 20, 50];
+
+// No celular o formulário fica abaixo da lista: leva o usuário até ele e foca o primeiro campo.
+export function focusForm(form) {
+  if (!form) return;
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.querySelector('input, select, textarea')?.focus({ preventScroll: true });
+}
 
 // headerActions: nó ou função ({ query, filter }) => nó, exibido ao lado de "Atualizar".
 // extraRowActions: função (registro) => nó com ações extras por linha (ex.: "Ficha").
@@ -18,6 +31,7 @@ export function CrudPage({ title, endpoint, fields, columns, search = true, extr
   const [pageSize, setPageSize] = useState(20);
   const [meta, setMeta] = useState(null);
   const [values, setValues] = useState({});
+  const formRef = useRef(null);
   const [editing, setEditing] = useState(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
@@ -67,6 +81,11 @@ export function CrudPage({ title, endpoint, fields, columns, search = true, extr
     setError('');
   }
 
+  function goToNewRecord() {
+    startCreate();
+    focusForm(formRef.current);
+  }
+
   function startEdit(record) {
     setEditing(record.id);
     setValues(Object.fromEntries(fieldList.map((field) => [
@@ -75,9 +94,13 @@ export function CrudPage({ title, endpoint, fields, columns, search = true, extr
         ? ''
         : field.valueType === 'boolean' || field.type === 'number'
           ? String(record[field.name])
-          : record[field.name],
+          // <input type="date"> só aceita AAAA-MM-DD; o DATE chega como "2012-08-19T00:00:00.000Z".
+          : field.type === 'date'
+            ? String(record[field.name]).slice(0, 10)
+            : record[field.name],
     ])));
     setError('');
+    requestAnimationFrame(() => focusForm(formRef.current));
   }
 
   async function submit(event) {
@@ -126,12 +149,13 @@ export function CrudPage({ title, endpoint, fields, columns, search = true, extr
         <div className="heading-actions">
           {typeof headerActions === 'function' ? headerActions({ query: query.trim(), filter }) : headerActions}
           <button className="button button-secondary" onClick={load} type="button">Atualizar</button>
+          {canEdit && <button className="button mobile-only" onClick={goToNewRecord} type="button">+ Novo registro</button>}
         </div>
       </div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {extraError && <div className="alert alert-error" role="alert">{extraError}</div>}
-      <div className={`content-grid${canEdit ? '' : ' content-grid-single'}`}>
-        {canEdit &&<form className="panel form-panel" onSubmit={submit}>
+      <div className={`content-grid content-grid-list-first${canEdit ? '' : ' content-grid-single'}`}>
+        {canEdit &&<form ref={formRef} className="panel form-panel" onSubmit={submit}>
           <h2>{editing !== null ? 'Editar registro' : 'Novo registro'}</h2>
           {fieldList.map((field) => (
             <label className="field" key={field.name}>

@@ -27,7 +27,7 @@ h3 { font-size: .98rem; }
 .app-shell { min-height: 100vh; }
 .sidebar { background: var(--navy); bottom: 0; color: #fff; display: flex; flex-direction: column; left: 0; overflow-y: auto; overscroll-behavior: contain; padding: 28px 18px 20px; position: fixed; top: 0; width: 252px; z-index: 20; }
 .brand { align-items: center; display: flex; gap: 12px; font-family: Manrope, sans-serif; font-size: 16px; font-weight: 800; letter-spacing: -.03em; padding: 0 8px; }
-.brand-mark { align-items: center; background: #7ba0ff; border-radius: 12px; color: #fff; display: inline-flex; flex: 0 0 42px; font-family: Manrope, sans-serif; font-size: 14px; font-weight: 800; height: 42px; justify-content: center; letter-spacing: -.05em; }
+.brand-mark { align-items: center; background: #7ba0ff; border-radius: 12px; color: #fff; display: inline-flex; flex: 0 0 42px; width: 42px; font-family: Manrope, sans-serif; font-size: 14px; font-weight: 800; height: 42px; justify-content: center; letter-spacing: -.05em; }
 .brand-light { color: #aab8cf; display: block; font-size: 12px; font-weight: 500; letter-spacing: .01em; }
 .menu-caption { color: #8190a8; font-size: 10px; font-weight: 700; letter-spacing: .14em; margin: 47px 12px 12px; }
 .menu { display: grid; gap: 5px; padding-right: 4px; }
@@ -37,7 +37,7 @@ h3 { font-size: .98rem; }
 .menu-icon { color: #9db8f5; font-size: 17px; text-align: center; width: 19px; }
 .sidebar-bottom { margin-top: auto; }
 .profile-block { align-items: center; border-top: 1px solid #304565; display: flex; gap: 11px; padding: 19px 6px 15px; }
-.avatar { align-items: center; background: #45628e; border-radius: 50%; display: flex; flex: 0 0 37px; font-size: 14px; font-weight: 700; height: 37px; justify-content: center; }
+.avatar { align-items: center; background: #45628e; border-radius: 50%; display: flex; flex: 0 0 37px; width: 37px; font-size: 14px; font-weight: 700; height: 37px; justify-content: center; }
 .profile-text { display: grid; min-width: 0; }
 .profile-text strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-text span { color: #9baac0; font-size: 11px; margin-top: 3px; }
@@ -255,7 +255,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Ficha do aluno */
 .profile-card { align-items: center; display: flex; gap: 22px; margin-bottom: 22px; }
-.profile-avatar { align-items: center; background: linear-gradient(135deg, #3764d8, #7ba0ff); border-radius: 14px; color: #fff; display: flex; flex: 0 0 58px; font-size: 22px; font-weight: 700; height: 58px; justify-content: center; }
+.profile-avatar { align-items: center; background: linear-gradient(135deg, #3764d8, #7ba0ff); border-radius: 14px; color: #fff; display: flex; flex: 0 0 58px; font-size: 22px; font-weight: 700; height: 58px; justify-content: center; width: 58px; }
 .profile-data { display: grid; flex: 1; gap: 14px 22px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0; }
 .profile-data dt { color: #8592a7; font-size: 10px; font-weight: 700; letter-spacing: .08em; margin-bottom: 4px; text-transform: uppercase; }
 .profile-data dd { color: var(--text); font-size: 13px; margin: 0; overflow-wrap: anywhere; }
@@ -460,3 +460,18 @@ button.calendar-date:hover { background: #eef3ff; color: var(--blue); }
 @media (max-width: 760px) {
   .policy-page { padding: 16px 10px; }
 }
+
+/* Revisão responsiva (celular). */
+.mobile-only { display: none; }
+.privacy-grid .panel h2, .danger-panel h2 { margin-bottom: 14px; }
+.privacy-grid .panel p, .danger-panel p { color: #3f4b5e; font-size: 13px; line-height: 1.6; }
+.privacy-grid .panel p.muted, .danger-panel p.muted { color: var(--muted); }
+@media (max-width: 760px) {
+  .mobile-only { display: inline-block; }
+  /* Botão do menu fica por cima do topo da barra lateral: abre espaço para não cobrir a marca. */
+  .sidebar { padding-top: 58px; }
+  .heading-actions { justify-content: flex-start; width: 100%; }
+  /* Lista antes do formulário: no celular o que se procura primeiro são os registros. */
+  .content-grid-list-first > .form-panel { order: 2; }
+}
+

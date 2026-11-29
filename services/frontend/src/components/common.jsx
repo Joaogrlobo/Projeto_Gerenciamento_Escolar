@@ -21,7 +21,9 @@ export function todayISO() {
 export function formatDate(value) {
   if (!value) return '—';
   const text = String(value);
-  const plain = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  // DATE puro, também na forma serializada em UTC ("2014-03-12T00:00:00.000Z"): new Date() mostraria o dia
+  // anterior no fuso do Brasil.
+  const plain = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00(?:\.0+)?Z)?$/);
   if (plain) return `${plain[3]}/${plain[2]}/${plain[1]}`;
   const date = new Date(text);
   return Number.isNaN(date.getTime()) ? text : date.toLocaleDateString('pt-BR');
