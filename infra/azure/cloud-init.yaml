@@ -1,0 +1,20 @@
+#cloud-config
+# Primeira inicialização da VM de produção (Ubuntu 24.04): Docker com o plugin Compose, 2 GB de swap
+# e atualizações de segurança automáticas. O código e o .env.prod entram depois, por SSH (docs/deploy.md).
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - docker.io
+  - docker-compose-v2
+  - unattended-upgrades
+
+runcmd:
+  - systemctl enable --now docker
+  - usermod -aG docker azureuser
+  # O build das imagens Node precisa de folga de memória numa VM de 4 GB.
+  - fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+  - echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - dpkg-reconfigure -f noninteractive unattended-upgrades
