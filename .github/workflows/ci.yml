@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: services/${{ matrix.service }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -51,7 +51,7 @@ jobs:
     name: Scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -71,7 +71,7 @@ jobs:
     name: Monitoramento e manifests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Módulo de métricas igual em todos os serviços
         run: |
           copies="$(md5sum services/*/src/observability/metrics.js | awk '{print $1}' | sort -u | wc -l)"
@@ -97,7 +97,7 @@ jobs:
       run:
         working-directory: services/frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -125,7 +125,7 @@ jobs:
     env:
       FLYWAY_NETWORK: host
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: ./scripts/ci/check-migrations.sh
 
   # 5) Ambiente completo com Docker Compose e testes de integração pelo gateway.
@@ -135,7 +135,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Criar .env a partir do exemplo
         run: cp .env.example .env
       - name: Subir o ambiente
@@ -184,7 +184,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: webiny/action-conventional-commits@v1.3.0
