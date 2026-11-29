@@ -3,7 +3,12 @@ const config = require('./config/env');
 const { init, pool } = require('./config/db');
 const { connect, publish } = require('./messaging/rabbit');
 const { createRelay } = require('./messaging/relay');
+const { circuitStates } = require('./resilience/resilient-call');
+const { startMetricsServer, trackCircuits, trackOutbox } = require('./observability/metrics');
 
+startMetricsServer();
+trackOutbox(pool);
+trackCircuits(circuitStates);
 connect();
 init('SELECT 1').then(() => {
     createRelay({ pool, publish }).start();

@@ -8,14 +8,24 @@ const { createAuthMiddleware } = require('./middlewares/auth');
 const createRateLimiters = require('./middlewares/rate-limit');
 const requestId = require('./middlewares/request-id');
 const { getBreaker, circuitStates } = require('./resilience/proxy-breakers');
+const { createHttpMetrics } = require('./observability/metrics');
 
 const app = express();
 const rateLimiters = createRateLimiters(config.loginRateLimit);
+
+// Rótulo das métricas HTTP: a rota do próprio gateway ou o prefixo encaminhado (/api/students), nunca a URL com ids.
+function gatewayRoute(req) {
+    if (req.matchedRoute) return req.matchedRoute;
+    const path = req.originalUrl.split('?')[0];
+    const route = routes.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
+    return route ? route.prefix : 'unmatched';
+}
 
 app.disable('x-powered-by');
 // Cabeçalhos de segurança (nosniff, HSTS, frame-options...). CORP cross-origin: o frontend fica em outra origem.
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(requestId);
+app.use(createHttpMetrics(gatewayRoute));
 app.use(accessLog);
 app.use((req, res, next) => {
     const origin = req.get('Origin');

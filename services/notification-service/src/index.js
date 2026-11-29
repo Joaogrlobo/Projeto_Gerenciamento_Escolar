@@ -5,6 +5,9 @@ const { init } = require('./config/db');
 const { connect } = require('./messaging/rabbit');
 const { createHub } = require('./realtime/hub');
 const mailer = require('./mail/mailer');
+const { startMetricsServer } = require('./observability/metrics');
+
+startMetricsServer();
 
 async function start() {
     await init('SELECT 1');

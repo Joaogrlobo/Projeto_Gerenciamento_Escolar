@@ -1,8 +1,17 @@
 // Consome eventos escolares e delega o registro à camada de serviço.
 const notificationsService = require('../services/notifications.service');
+const { client, register } = require('../observability/metrics');
 
 const MAX_RETRIES = 5;
 const RETRY_QUEUE = 'notification.events.retry';
+
+// recorded: virou aviso; retried: foi para a fila de espera; rejected: foi para a DLQ.
+const processedEvents = new client.Counter({
+    name: 'notification_events_processed_total',
+    help: 'Eventos consumidos do RabbitMQ, por resultado.',
+    labelNames: ['outcome'],
+    registers: [register]
+});
 
 function logFailure(message, error) {
     const code = typeof error?.code === 'string' && /^[A-Z0-9_]+$/.test(error.code)
@@ -43,6 +52,7 @@ async function handleMessage(channel, message, publishLive = () => {}) {
         const event = JSON.parse(message.content.toString('utf8'));
         const result = await notificationsService.recordEvent(event);
         channel.ack(message);
+        processedEvents.inc({ outcome: 'recorded' });
         pushLive(result, publishLive);
     } catch (error) {
         const retries = message.properties?.headers?.['x-retry-count'] ?? 0;
@@ -55,10 +65,12 @@ async function handleMessage(channel, message, publishLive = () => {}) {
                     headers: { 'x-retry-count': retries + 1 }
                 });
                 channel.ack(message);
+                processedEvents.inc({ outcome: 'retried' });
                 return;
             }
             logFailure('Notification event processing failed; message will be rejected', error);
             channel.nack(message, false, false);
+            processedEvents.inc({ outcome: 'rejected' });
         } catch (nackError) {
             logFailure('Failed to reject notification event; delivery may be redelivered', nackError);
         }

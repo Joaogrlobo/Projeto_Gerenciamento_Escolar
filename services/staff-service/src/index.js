@@ -4,7 +4,10 @@ const config = require('./config/env');
 const { init, pool } = require('./config/db');
 const { connect, publish } = require('./messaging/rabbit');
 const { createRelay } = require('./messaging/relay');
+const { startMetricsServer, trackOutbox } = require('./observability/metrics');
 
+startMetricsServer();
+trackOutbox(pool);
 connect();
 init('SELECT 1').then(() => {
     createRelay({ pool, publish }).start();

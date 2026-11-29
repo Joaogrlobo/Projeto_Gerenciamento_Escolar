@@ -5,7 +5,10 @@ const { init, pool } = require('./config/db');
 const seedAdmin = require('./services/seed.service');
 const { connect, publish } = require('./messaging/rabbit');
 const { createRelay } = require('./messaging/relay');
+const { startMetricsServer, trackOutbox } = require('./observability/metrics');
 
+startMetricsServer();
+trackOutbox(pool);
 connect();
 
 init('SELECT 1').then(seedAdmin).then(() => {

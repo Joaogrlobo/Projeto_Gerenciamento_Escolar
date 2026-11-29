@@ -1,5 +1,6 @@
 // Aplicação Express, health check, rotas acadêmicas e erro em JSON.
 const express = require('express');
+const { httpMetrics } = require('./observability/metrics');
 const cors = require('cors');
 const config = require('./config/env');
 const enrollmentsRoutes = require('./routes/enrollments.routes');
@@ -12,6 +13,7 @@ const errorHandler = require('./middlewares/error-handler');
 const { circuitStates } = require('./resilience/resilient-call');
 
 const app = express();
+app.use(httpMetrics);
 const academicRoutes = express.Router();
 app.disable('x-powered-by');
 app.use(cors({ origin: config.corsOrigin }));

@@ -1,5 +1,6 @@
 // Aplicação Express do serviço administrativo.
 const express = require('express');
+const { httpMetrics } = require('./observability/metrics');
 const cors = require('cors');
 const config = require('./config/env');
 const classesRoutes = require('./routes/classes.routes');
@@ -12,6 +13,7 @@ const errorHandler = require('./middlewares/error-handler');
 const { circuitStates } = require('./resilience/resilient-call');
 
 const app = express();
+app.use(httpMetrics);
 app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json());
 
