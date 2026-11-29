@@ -67,11 +67,32 @@ const listOf = (data) => (Array.isArray(data) ? data : data?.data ?? data?.items
 const loginUsers = [
     { name: 'Ana Souza (Professora)', email: 'prof.ana@distrischool.com', role: 'teacher' },
     { name: 'Juliana Pereira (Secretaria)', email: 'secretaria@distrischool.com', role: 'staff' },
-    { name: 'Lucas Oliveira (Aluno)', email: 'aluno.lucas@distrischool.com', role: 'student' }
+    { name: 'Lucas Oliveira (Aluno)', email: 'aluno.lucas@distrischool.com', role: 'student' },
+    { name: 'Paula Oliveira (Responsável)', email: 'responsavel.paula@distrischool.com', role: 'parent' }
+];
+
+// Vínculos do portal: o aluno Lucas entra com o próprio e-mail; Paula é responsável por Lucas e Sofia.
+const portalLinks = {
+    studentEmails: { [`DS${YEAR}001`]: 'aluno.lucas@distrischool.com' },
+    guardians: [
+        { registration: `DS${YEAR}001`, name: 'Paula Oliveira', email: 'responsavel.paula@distrischool.com', phone: '(11) 97700-4001', relationship: 'Mãe' },
+        { registration: `DS${YEAR}004`, name: 'Paula Oliveira', email: 'responsavel.paula@distrischool.com', phone: '(11) 97700-4001', relationship: 'Tia' }
+    ]
+};
+
+// Calendário escolar do ano letivo (os feriados nacionais vêm do próprio serviço).
+const calendarEvents = [
+    { title: 'Início do ano letivo', type: 'term_start', start_date: `${YEAR}-02-02`, end_date: `${YEAR}-02-02` },
+    { title: 'Recesso escolar de julho', type: 'recess', start_date: `${YEAR}-07-13`, end_date: `${YEAR}-07-24` },
+    { title: 'Semana de provas do 1º semestre', type: 'exam', start_date: `${YEAR}-06-22`, end_date: `${YEAR}-06-26` },
+    { title: 'Reunião de pais e mestres', type: 'meeting', start_date: `${YEAR}-04-11`, end_date: `${YEAR}-04-11`, description: 'Entrega dos boletins do 1º bimestre.' },
+    { title: 'Feira de Ciências', type: 'event', start_date: `${YEAR}-09-18`, end_date: `${YEAR}-09-18` },
+    { title: 'Semana de provas do 2º semestre', type: 'exam', start_date: `${YEAR}-11-30`, end_date: `${YEAR}-12-04` },
+    { title: 'Encerramento do ano letivo', type: 'term_end', start_date: `${YEAR}-12-11`, end_date: `${YEAR}-12-11` }
 ];
 
 const teachers = [
-    { key: 'mat', name: 'Ana Souza', email: 'ana.souza@distrischool.com', phone: '(11) 98811-1001', qualification: 'Licenciatura em Matemática', subjects: 'Matemática' },
+    { key: 'mat', name: 'Ana Souza', email: 'prof.ana@distrischool.com', phone: '(11) 98811-1001', qualification: 'Licenciatura em Matemática', subjects: 'Matemática' },
     { key: 'por', name: 'Carlos Lima', email: 'carlos.lima@distrischool.com', phone: '(11) 98811-1002', qualification: 'Letras - Português', subjects: 'Língua Portuguesa' },
     { key: 'cie', name: 'Beatriz Rocha', email: 'beatriz.rocha@distrischool.com', phone: '(11) 98811-1003', qualification: 'Ciências Biológicas', subjects: 'Ciências' },
     { key: 'his', name: 'Diego Martins', email: 'diego.martins@distrischool.com', phone: '(11) 98811-1004', qualification: 'Licenciatura em História', subjects: 'História' },
@@ -146,16 +167,18 @@ async function main() {
 
     const existing = listOf(await api('GET', `/api/students?q=DS${YEAR}001`));
     if (existing.length > 0) {
-        console.log('Dados de demonstração já existem (aluno DS2026001 encontrado). Nada a fazer.');
+        console.log('Dados de demonstração já existem (aluno DS2026001 encontrado). Atualizando só portal e calendário.');
+        await api('POST', '/api/users', { ...loginUsers.find((user) => user.role === 'parent'), password: DEMO_PASSWORD }, { expect: [201, 409] });
+        await seedPortalAndCalendar();
         return;
     }
 
-    console.log('1/8 Usuários de login');
+    console.log('1/9 Usuários de login');
     for (const user of loginUsers) {
         await api('POST', '/api/users', { ...user, password: DEMO_PASSWORD }, { expect: [201, 409] });
     }
 
-    console.log('2/8 Professores e técnicos administrativos');
+    console.log('2/9 Professores e técnicos administrativos');
     const teacherIds = {};
     for (const teacher of teachers) {
         const { key, ...body } = teacher;
@@ -165,13 +188,13 @@ async function main() {
         await api('POST', '/api/employees', { type: 'admin_staff', subjects: '', ...staff });
     }
 
-    console.log('3/8 Disciplinas');
+    console.log('3/9 Disciplinas');
     const subjectIds = {};
     for (const subject of subjects) {
         subjectIds[subject.key] = idOf(await api('POST', '/api/administrative/subjects', { name: subject.name, workload_hours: subject.workload_hours }));
     }
 
-    console.log('4/8 Turmas');
+    console.log('4/9 Turmas');
     const classIds = {};
     for (const item of classes) {
         classIds[item.key] = idOf(await api('POST', '/api/administrative/classes', {
@@ -179,7 +202,7 @@ async function main() {
         }));
     }
 
-    console.log('5/8 Grade horária (alocação de professores)');
+    console.log('5/9 Grade horária (alocação de professores)');
     for (const item of classes) {
         for (const [index, subject] of subjects.entries()) {
             await api('POST', '/api/administrative/allocations', {
@@ -194,7 +217,7 @@ async function main() {
         }
     }
 
-    console.log('6/8 Alunos e matrículas');
+    console.log('6/9 Alunos e matrículas');
     const enrolled = [];
     for (const student of students) {
         const { classKey, ...body } = student;
@@ -206,7 +229,7 @@ async function main() {
         enrolled.push({ studentId, enrollmentId: idOf(enrollment), classId: classIds[classKey], classKey });
     }
 
-    console.log('7/8 Notas (média ponderada calculada de forma assíncrona via RabbitMQ)');
+    console.log('7/9 Notas (média ponderada calculada de forma assíncrona via RabbitMQ)');
     const gradedSubjects = subjects.slice(0, 3);
     for (const [studentIndex, item] of enrolled.entries()) {
         for (const [subjectIndex, subject] of gradedSubjects.entries()) {
@@ -223,7 +246,7 @@ async function main() {
         }
     }
 
-    console.log('8/8 Frequência da semana passada');
+    console.log('8/9 Frequência da semana passada');
     const dates = lastWeekDates();
     for (const item of classes) {
         const classStudents = enrolled.filter((entry) => entry.classKey === item.key);
@@ -240,10 +263,35 @@ async function main() {
         await api('POST', '/api/academic/attendance', { course_id: classIds[item.key], records });
     }
 
+    await seedPortalAndCalendar();
+
     console.log('\nSeed concluído:');
     console.log(`  ${teachers.length} professores, ${adminStaff.length} técnicos, ${subjects.length} disciplinas, ${classes.length} turmas`);
     console.log(`  ${classes.length * subjects.length} alocações, ${students.length} alunos/matrículas, ${enrolled.length * gradedSubjects.length * 2} notas, frequência de ${dates[0]} a ${dates[4]}`);
     console.log(`  Logins extras (senha ${DEMO_PASSWORD}): ${loginUsers.map((user) => `${user.email} [${user.role}]`).join(', ')}`);
+    console.log('  Portal: Lucas (aluno) vê os próprios dados; Paula (responsável) vê Lucas e Sofia. Calendário com feriados nacionais e eventos.');
+}
+
+async function seedPortalAndCalendar() {
+    console.log('9/9 Portal da família e calendário escolar');
+    // O relatório de desempenho liga o login do professor ao cadastro de funcionário pelo e-mail.
+    const ana = listOf(await api('GET', '/api/employees?q=ana.souza@distrischool.com'))[0];
+    if (ana) await api('PUT', `/api/employees/${ana.id}`, { email: 'prof.ana@distrischool.com' });
+    for (const [registration, email] of Object.entries(portalLinks.studentEmails)) {
+        const student = listOf(await api('GET', `/api/students?q=${registration}`))[0];
+        if (student && student.email !== email) await api('PUT', `/api/students/${student.id}`, { email });
+    }
+    for (const { registration, ...guardian } of portalLinks.guardians) {
+        const student = listOf(await api('GET', `/api/students?q=${registration}`))[0];
+        if (student) await api('POST', `/api/students/${student.id}/guardians`, guardian, { expect: [201, 409] });
+    }
+
+    await api('POST', '/api/administrative/calendar/holidays/national', { year: YEAR });
+    const current = listOf(await api('GET', `/api/administrative/calendar?school_year=${YEAR}`));
+    for (const event of calendarEvents) {
+        const exists = current.some((item) => item.title === event.title && String(item.start_date).slice(0, 10) === event.start_date);
+        if (!exists) await api('POST', '/api/administrative/calendar', { school_year: YEAR, ...event });
+    }
 }
 
 main().catch((error) => {

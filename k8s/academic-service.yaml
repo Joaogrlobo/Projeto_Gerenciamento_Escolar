@@ -9,7 +9,7 @@ spec:
     spec:
       containers:
         - name: academic-service
-          image: distrischool/academic-service:0.3
+          image: distrischool/academic-service:0.4
           imagePullPolicy: Never
           ports: [{ containerPort: 3004 }]
           env:
@@ -28,6 +28,7 @@ spec:
             - { name: RABBITMQ_URL, value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672" }
             - { name: STUDENT_SERVICE_URL, value: "http://student-service:3002" }
             - { name: ADMINISTRATIVE_SERVICE_URL, value: "http://administrative-service:3005" }
+            - { name: STAFF_SERVICE_URL, value: "http://staff-service:3003" }
           readinessProbe:
             httpGet: { path: /health, port: 3004 }
             initialDelaySeconds: 5

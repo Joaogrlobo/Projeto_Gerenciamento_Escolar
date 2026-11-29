@@ -9,7 +9,7 @@ spec:
     spec:
       containers:
         - name: user-service
-          image: distrischool/user-service:0.3
+          image: distrischool/user-service:0.4
           imagePullPolicy: Never
           ports: [{ containerPort: 3001 }]
           env:
@@ -30,6 +30,15 @@ spec:
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: distrischool-secrets, key: rabbitmq-password } }
             - { name: RABBITMQ_URL, value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672" }
+            - { name: APP_URL, value: "http://localhost:3000" }
+            - { name: PUBLIC_API_URL, value: "http://localhost:8080" }
+            - { name: SMTP_HOST, value: "mailpit" }
+            - { name: SMTP_PORT, value: "1025" }
+            - { name: MAIL_FROM, value: "SchoolFlow <nao-responda@schoolflow.local>" }
+            - name: GOOGLE_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: distrischool-secrets, key: google-client-id, optional: true } }
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: distrischool-secrets, key: google-client-secret, optional: true } }
           readinessProbe:
             httpGet: { path: /health, port: 3001 }
             initialDelaySeconds: 5

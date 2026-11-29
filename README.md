@@ -7,13 +7,14 @@ Sistema distribuído para gestão escolar com API Gateway, serviços administrat
 | Componente | Porta publicada | Responsabilidade |
 |---|---:|---|
 | API Gateway | 8080 | Entrada HTTP para os clientes; encaminhamento e políticas transversais |
-| `user-service` | 3001 (interna) | Cadastro, login, JWT e gestão de usuários |
-| `student-service` | 3002 (interna) | Cadastro e consulta de alunos |
+| `user-service` | 3001 (interna) | Cadastro, login, JWT, verificação de e-mail, recuperação de senha e login com Google |
+| `student-service` | 3002 (interna) | Alunos, responsáveis, documentos e exportação CSV/PDF |
 | `staff-service` | 3003 (interna) | Cadastro e consulta de funcionários |
-| `academic-service` | 3004 (interna) | Notas, média ponderada e frequência |
-| `administrative-service` | 3005 (interna) | Recursos e regras administrativas |
-| `notification-service` | 3006 (interna) | Consumo de eventos e consulta de notificações |
+| `academic-service` | 3004 (interna) | Notas, médias, frequência, chamada por QR code, histórico, relatórios e portal da família |
+| `administrative-service` | 3005 (interna) | Turmas, disciplinas, horários, calendário escolar e importação por Excel |
+| `notification-service` | 3006 (interna) | Consumo de eventos, notificações da equipe e notificações por e-mail para pais e alunos |
 | RabbitMQ Management | 15672 | Administração e inspeção das filas |
+| Mailpit | 8025 | Caixa de entrada de testes com os e-mails enviados pelo sistema |
 | PostgreSQL | 5432 | Persistência em bancos separados por serviço |
 | Frontend | 3000 | Interface web |
 
@@ -44,6 +45,20 @@ docker compose down
 
 O comando acima preserva o volume de dados. Remova volumes somente quando tiver certeza de que deseja apagar dados locais.
 
+## E-mail, login com Google e dados de demonstração
+
+Os e-mails de confirmação de cadastro, redefinição de senha e avisos aos responsáveis vão para o Mailpit, que o Compose sobe junto. Para ver as mensagens, abra http://localhost:8025. Para usar um servidor SMTP real, preencha `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `MAIL_FROM` no `.env`.
+
+O botão **Entrar com Google** só aparece quando `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` estão no `.env`. Crie um cliente OAuth do tipo "Aplicativo da Web" no Google Cloud Console e autorize a URI de redirecionamento `http://localhost:8080/api/auth/oauth/google/callback` (ou `${PUBLIC_API_URL}/api/auth/oauth/google/callback`). Contas novas criadas pelo Google entram com o perfil `student`.
+
+Para popular o ambiente com turmas, alunos, notas, frequência, calendário e vínculos do portal:
+
+```bash
+node scripts/seed-demo.js
+```
+
+Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (professora), `secretaria@distrischool.com` (secretaria), `aluno.lucas@distrischool.com` (aluno) e `responsavel.paula@distrischool.com` (responsável por Lucas e Sofia). Em um banco que já tem os dados de demonstração, o script só acrescenta os vínculos do portal e o calendário.
+
 ## Kubernetes (Minikube)
 
 Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ e os oito serviços de aplicação. Antes de aplicar, crie no namespace `distrischool` o Secret `distrischool-secrets` com as chaves referenciadas pelos manifests, usando os valores locais de `.env` sem versioná-los. Construa as imagens e aplique os recursos:
@@ -51,10 +66,12 @@ Os manifests em `k8s/` cobrem PostgreSQL, RabbitMQ e os oito serviços de aplica
 ```powershell
 $services = @('user-service', 'student-service', 'staff-service', 'academic-service', 'administrative-service', 'notification-service', 'api-gateway', 'frontend')
 foreach ($service in $services) {
-    minikube image build -t "distrischool/$service`:0.3" "services\$service"
+    minikube image build -t "distrischool/$service`:0.4" "services\$service"
 }
 kubectl apply -f k8s/
 ```
+
+O manifest `k8s/mailpit.yaml` sobe o servidor de e-mail de testes. Para o login com Google, acrescente ao Secret as chaves opcionais `google-client-id` e `google-client-secret`.
 
 O ConfigMap `postgres-init` cria os seis bancos ao inicializar um volume PostgreSQL vazio; atualizar o ConfigMap não recria bancos em um volume já inicializado.
 
