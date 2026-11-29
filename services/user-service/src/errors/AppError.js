@@ -26,11 +26,16 @@ class ConflictError extends AppError {
     constructor(message) { super(409, message); }
 }
 
+class ServiceUnavailableError extends AppError {
+    constructor(message) { super(503, message); }
+}
+
 module.exports = {
     AppError,
     BadRequestError,
     UnauthorizedError,
     ForbiddenError,
     NotFoundError,
-    ConflictError
+    ConflictError,
+    ServiceUnavailableError
 };

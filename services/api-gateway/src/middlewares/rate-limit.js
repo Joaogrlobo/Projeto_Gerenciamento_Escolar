@@ -10,7 +10,8 @@ function createRateLimiters(loginLimit) {
 
     return {
         general: rateLimit({ ...options, limit: 300 }),
-        login: rateLimit({ ...options, limit: loginLimit })
+        login: rateLimit({ ...options, limit: loginLimit }),
+        passwordRecovery: rateLimit({ ...options, limit: loginLimit })
     };
 }
 

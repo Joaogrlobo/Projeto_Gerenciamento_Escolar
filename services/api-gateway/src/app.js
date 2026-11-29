@@ -23,6 +23,8 @@ app.use((req, res, next) => {
         if (config.corsOrigin !== '*') {
             res.vary('Origin');
         }
+        // Permite ao frontend ler o nome dos arquivos exportados (CSV, PDF, documentos).
+        res.set('Access-Control-Expose-Headers', 'Content-Disposition');
     }
 
     if (req.method === 'OPTIONS') {
@@ -66,6 +68,10 @@ app.get('/health/services', async (_req, res) => {
 });
 
 app.post('/api/auth/login', rateLimiters.login);
+// Recuperação de senha também é alvo de força bruta e de envio em massa de e-mails.
+app.post('/api/auth/forgot-password', rateLimiters.passwordRecovery);
+app.post('/api/auth/reset-password', rateLimiters.passwordRecovery);
+app.post('/api/auth/resend-verification', rateLimiters.passwordRecovery);
 
 app.use(createAuthMiddleware(config.jwtSecret));
 
