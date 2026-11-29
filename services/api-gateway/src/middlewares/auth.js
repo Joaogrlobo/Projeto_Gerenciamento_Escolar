@@ -44,14 +44,26 @@ function verifyJwt(token, secret) {
     return payload;
 }
 
+// Rotas de autenticação que o usuário usa antes de ter um token.
+const PUBLIC_POSTS = new Set([
+    '/api/auth/login',
+    '/api/auth/register',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
+    '/api/auth/verify-email'
+]);
+
 function isPublicRequest(req) {
     const path = req.path.replace(/\/+$/, '') || '/';
     if (req.method === 'GET' && (path === '/health' || path === '/health/services')) {
         return true;
     }
+    // Fluxo OAuth2: o navegador chega aqui por redirecionamento, sem cabeçalho Authorization.
+    if (req.method === 'GET' && path.startsWith('/api/auth/oauth/')) {
+        return true;
+    }
 
-    return req.method === 'POST' &&
-        (path === '/api/auth/login' || path === '/api/auth/register');
+    return req.method === 'POST' && PUBLIC_POSTS.has(path);
 }
 
 function createAuthMiddleware(secret) {

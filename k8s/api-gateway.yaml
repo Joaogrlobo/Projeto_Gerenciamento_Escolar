@@ -5,13 +5,15 @@ spec:
   replicas: 2
   selector: { matchLabels: { app: api-gateway } }
   template:
-    metadata: { labels: { app: api-gateway } }
+    metadata:
+      labels: { app: api-gateway }
+      annotations: { prometheus.io/scrape: "true" }
     spec:
       containers:
         - name: api-gateway
-          image: distrischool/api-gateway:0.3
+          image: distrischool/api-gateway:0.4
           imagePullPolicy: Never
-          ports: [{ containerPort: 8080 }]
+          ports: [{ containerPort: 8080 }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: PORT, value: "8080" }
             - name: JWT_SECRET

@@ -1,3 +1,4 @@
+// Acesso às alocações (horários) e às consultas de conflito.
 const { pool } = require('../config/db');
 
 const selection = `SELECT a.*, c.name AS class_name, c.school_year,
@@ -52,6 +53,33 @@ async function findScheduleConflict(item, resource, excludeId, database = pool) 
     return rows[0];
 }
 
+// Conflito de professor ou sala num ano letivo, usado quando a turma ainda não existe (simulação).
+async function findScheduleConflictInYear(item, resource, schoolYear, database = pool) {
+    const column = { teacher: 'teacher_id', room: 'room' }[resource];
+    const { rows } = await database.query(
+        `SELECT a.id FROM allocations a
+         JOIN classes allocation_class ON allocation_class.id=a.class_id
+         WHERE a.${column}=$1
+           AND allocation_class.school_year=$2
+           AND a.weekday=$3
+           AND a.start_time < $4 AND a.end_time > $5`,
+        [item[column], schoolYear, item.weekday, item.end_time, item.start_time]
+    );
+    return rows[0];
+}
+
+async function findIdentical(item, database = pool) {
+    const { rows } = await database.query(
+        `SELECT id FROM allocations
+         WHERE class_id=$1 AND subject_id=$2 AND teacher_id=$3 AND weekday=$4
+           AND start_time=$5 AND end_time=$6 AND room IS NOT DISTINCT FROM $7
+         LIMIT 1`,
+        [item.class_id, item.subject_id, item.teacher_id, item.weekday,
+            item.start_time, item.end_time, item.room]
+    );
+    return rows[0];
+}
+
 async function create(item, database = pool) {
     const { rows } = await database.query(
         `INSERT INTO allocations(class_id,subject_id,teacher_id,room,weekday,start_time,end_time)
@@ -99,6 +127,8 @@ module.exports = {
     list,
     findById,
     findScheduleConflict,
+    findScheduleConflictInYear,
+    findIdentical,
     create,
     withScheduleLock,
     remove,

@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # 1) Testes unitários de cada serviço backend (rápidos, sem Docker nem banco).
+  unit-tests:
+    name: Unitários (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - user-service
+          - student-service
+          - staff-service
+          - administrative-service
+          - academic-service
+          - notification-service
+          - api-gateway
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: services/${{ matrix.service }}/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # Informativo: não derruba a pipeline, mas aparece no log.
+      - name: Auditoria de dependências (produção)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  # 2) Scripts de apoio: teste do seed de usuários e sintaxe dos scripts bash e Node.
+  scripts:
+    name: Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Arquivo explícito: passar a pasta executaria também os scripts de seed como se fossem testes.
+      - run: node --test scripts/seed-users.test.js
+      - name: Sintaxe dos scripts bash e Node
+        run: |
+          for file in scripts/*.sh scripts/ci/*.sh infra/flyway/*.sh; do
+            bash -n "$file"
+          done
+          for file in scripts/*.js; do
+            node --check "$file"
+          done
+
+  # Configurações do monitoramento e manifests do Kubernetes, sem subir nada.
+  monitoring-config:
+    name: Monitoramento e manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Módulo de métricas igual em todos os serviços
+        run: |
+          copies="$(md5sum services/*/src/observability/metrics.js | awk '{print $1}' | sort -u | wc -l)"
+          [ "$copies" = 1 ] || { md5sum services/*/src/observability/metrics.js; echo "As cópias de metrics.js divergiram" >&2; exit 1; }
+      - name: Configuração e alertas do Prometheus (promtool)
+        run: |
+          promtool() { docker run --rm --entrypoint promtool -v "$PWD/infra/prometheus:/etc/prometheus:ro" -w /etc/prometheus prom/prometheus:v3.5.0 "$@"; }
+          promtool check config prometheus.yml
+          promtool check config prometheus-k8s.yml
+          promtool test rules alerts.test.yml
+      - name: Dashboard do Grafana é JSON válido
+        run: jq -e '.uid == "distrischool" and (.panels | length > 0)' infra/grafana/dashboards/distrischool.json
+      - name: Manifests do Kubernetes (kubeconform)
+        run: docker run --rm -v "$PWD/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:v0.6.7 -summary -strict -ignore-filename-pattern template /k8s
+
+  # 3) O frontend precisa compilar.
+  frontend-build:
+    name: Frontend (build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: services/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  # 4) Migrations do Flyway em bancos novos e em bancos legados, rodando duas vezes (idempotência).
+  migrations:
+    name: Migrations (Flyway)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      FLYWAY_NETWORK: host
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./scripts/ci/check-migrations.sh
+
+  # 5) Ambiente completo com Docker Compose e testes de integração pelo gateway.
+  integration:
+    name: Integração (Compose + smoke)
+    needs: [unit-tests, scripts, monitoring-config, frontend-build, migrations]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar .env a partir do exemplo
+        run: cp .env.example .env
+      - name: Subir o ambiente
+        run: docker compose up -d --build
+      - name: Aguardar todos os serviços ficarem UP
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/health/services \
+              | python3 -c "import json,sys; sys.exit(0 if json.load(sys.stdin)['status'] == 'UP' else 1)"; then
+              echo "Serviços UP após ${attempt} tentativa(s)"
+              exit 0
+            fi
+            sleep 5
+          done
+          curl -sS http://localhost:8080/health/services || true
+          echo "Os serviços não ficaram UP a tempo" >&2
+          exit 1
+      - name: Dados de demonstração
+        run: node scripts/seed-demo.js
+      # Antes do smoke test: ele esgota o limite de tentativas de login no fim.
+      - name: Teste de ponta a ponta (segurança, conta, alunos, portal, QR, notificações, relatórios)
+        run: node scripts/e2e-test.js
+      # Depois do teste de ponta a ponta: as métricas de cada painel já têm dados.
+      - name: Monitoramento (Prometheus e Grafana)
+        run: ./scripts/ci/check-monitoring.sh
+      # O gateway limita 300 requisições e 20 logins por minuto por IP; o seed e o teste de ponta a
+      # ponta acabaram de gastar esse limite. Espera a janela zerar para o smoke test não levar 429.
+      - name: Aguardar a janela do limite de requisições
+        run: sleep 65
+      - name: Smoke test geral
+        shell: pwsh
+        run: ./scripts/smoke-test.ps1
+      - name: Logs dos containers (em caso de falha)
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+      - name: Derrubar o ambiente
+        if: always()
+        run: docker compose down -v
+
+  # 6) Padronização de commits (Conventional Commits) nos pull requests.
+  commits:
+    name: Padrão de commits
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: webiny/action-conventional-commits@v1.3.0

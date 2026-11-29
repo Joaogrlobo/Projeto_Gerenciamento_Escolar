@@ -3,6 +3,9 @@ import { http } from '../api/client';
 import { useNotifications } from '../realtime/NotificationsProvider';
 import { useAuth } from '../auth/AuthContext';
 import { canWrite as hasWritePermission } from '../auth/permissions';
+import QrAttendancePanel from '../components/QrAttendancePanel';
+import { EmailNotVerifiedState, isUnverifiedError } from '../components/EmailVerification';
+import { formatDateTime } from '../components/common';
 
 // O formulário só aparece para quem a API deixa enviar (ver auth/permissions.js).
 function useCanWrite(area) {
@@ -201,17 +204,21 @@ export function AttendancePage() {
   const [date, setDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10));
   const [studentIds, setStudentIds] = useState('');
   const [status, setStatus] = useState('present');
+  const [academicYear, setAcademicYear] = useState(() => String(new Date().getFullYear()));
   const [summary, setSummary] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const canWrite = useCanWrite('attendance');
+  const canRunSessions = useCanWrite('attendanceSessions');
   async function loadSummary(event) {
     event?.preventDefault();
     if (!classId) return;
     setError('');
     try {
-      setSummary(await http.get(`/api/academic/attendance/summary?classId=${encodeURIComponent(classId)}&date=${encodeURIComponent(date)}`));
+      const params = new URLSearchParams({ classId, date });
+      if (/^\d{4}$/.test(academicYear)) params.set('academic_year', academicYear);
+      setSummary(await http.get(`/api/academic/attendance/summary?${params.toString()}`));
     } catch (requestError) { setError(requestError.message); }
   }
   async function submit(event) {
@@ -227,6 +234,7 @@ export function AttendancePage() {
   return <section className="page">
     <div className="page-heading"><div><p className="eyebrow">PRESENÇA E PARTICIPAÇÃO</p><h1>Frequência</h1></div></div>
     <ErrorMessage>{error}</ErrorMessage>{message && <div className="alert alert-success">{message}</div>}
+    {canRunSessions && <QrAttendancePanel onClosed={(session) => { if (String(session.course_id) === String(classId)) loadSummary(); }} />}
     <div className={`content-grid${canWrite ? '' : ' content-grid-single'}`}>
       {canWrite && <form className="panel form-panel" onSubmit={submit}><h2>Registro em lote</h2>
         <label className="field"><span>ID da turma</span><input required value={classId} onChange={(event) => setClassId(event.target.value)} /></label>
@@ -235,14 +243,71 @@ export function AttendancePage() {
         <label className="field"><span>Registro</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="present">Presente</option><option value="absent">Ausente</option><option value="justified">Falta justificada</option></select></label>
         <button className="button" disabled={busy}>{busy ? 'Enviando…' : 'Registrar frequência'}</button>
       </form>}
-      <div className="panel table-panel"><div className="table-heading"><h2>Resumo de frequência</h2>{!canWrite && <><input className="search" placeholder="ID da turma" value={classId} onChange={(event) => setClassId(event.target.value)} /><input className="search" type="date" aria-label="Data" value={date} onChange={(event) => setDate(event.target.value)} /></>}<button className="button button-secondary" type="button" onClick={loadSummary}>Consultar</button></div>
+      <div className="panel table-panel"><div className="table-heading"><h2>Resumo de frequência</h2>{!canWrite && <><input className="search" placeholder="ID da turma" value={classId} onChange={(event) => setClassId(event.target.value)} /><input className="search" type="date" aria-label="Data" value={date} onChange={(event) => setDate(event.target.value)} /></>}<input className="search search-narrow" type="number" min="2000" max="2100" aria-label="Ano letivo" placeholder="Ano letivo" title="Ano letivo" value={academicYear} onChange={(event) => setAcademicYear(event.target.value)} /><button className="button button-secondary" type="button" onClick={loadSummary}>Consultar</button></div>
         {!summary ? <div className="state-message">Informe a turma e consulte para ver o resumo diário.</div> : typeof summary === 'object' && !Array.isArray(summary) ? <div className="summary-grid">{Object.entries(summary).map(([key, value]) => <div className="summary-item" key={key}><span>{key}</span><strong>{String(value)}</strong></div>)}</div> : <DataTable rows={recordsFrom(summary)} columns={Object.keys(recordsFrom(summary)[0] || {}).map((key) => [key, key])} /> }
       </div>
     </div>
   </section>;
 }
 
+function PersonalNotifications() {
+  const { connected, latest, markRead, refreshUnread, unread } = useNotifications();
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try { setRecords(recordsFrom(await http.get('/api/notifications/mine?limit=100'))); setError(null); }
+    catch (requestError) { setError(requestError); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { load(); refreshUnread(); }, [load, refreshUnread, connected]);
+  const merged = useMemo(() => {
+    const live = new Map(latest.map((item) => [String(item.id), item]));
+    const known = new Set(records.map((item) => String(item.id)));
+    const fromServer = records.map((item) => (live.get(String(item.id))?.read_at ? { ...item, read_at: live.get(String(item.id)).read_at } : item));
+    return [...latest.filter((item) => !known.has(String(item.id))), ...fromServer];
+  }, [latest, records]);
+  const unreadItems = merged.filter((item) => !item.read_at);
+
+  async function readAll() {
+    setBusy(true);
+    try { await markRead(); setRecords((current) => current.map((item) => ({ ...item, read_at: item.read_at || new Date().toISOString() }))); }
+    catch (requestError) { setError(requestError); }
+    finally { setBusy(false); }
+  }
+  async function readOne(item) {
+    if (item.read_at) return;
+    try { await markRead([item.id]); setRecords((current) => current.map((record) => (String(record.id) === String(item.id) ? { ...record, read_at: new Date().toISOString() } : record))); }
+    catch { /* tenta de novo no próximo clique */ }
+  }
+
+  return <section className="page">
+    <div className="page-heading"><div><p className="eyebrow">COMUNICAÇÃO</p><h1>Notificações</h1></div>
+      <div className="heading-actions">
+        <span className={`status-pill status-inline ${connected ? 'status-ok' : 'status-down'}`}>{connected ? 'Ao vivo' : 'Reconectando…'}</span>
+        <button className="button button-secondary" type="button" disabled={busy || (unreadItems.length === 0 && unread === 0)} onClick={readAll}>Marcar todas como lidas</button>
+      </div>
+    </div>
+    {isUnverifiedError(error) ? <EmailNotVerifiedState /> : <>
+      <ErrorMessage>{error?.message}</ErrorMessage>
+      <div className="panel table-panel"><h2>Avisos sobre os alunos {unreadItems.length > 0 && <span className="count-chip">{unreadItems.length} não lida(s)</span>}</h2>
+        {loading ? <div className="state-message">Carregando…</div> : merged.length === 0 ? <div className="state-message">Nenhuma notificação por enquanto. Avisos de faltas, notas e matrícula aparecerão aqui.</div> : <div className="notification-list">{merged.map((item) => <article className={`notification-item${item.read_at ? '' : ' notification-unread'}`} key={item.id}>
+          <div><h3>{!item.read_at && <span className="unread-dot" aria-label="Não lida" />}{item.title || 'Notificação'}</h3><p>{item.message}</p><small>{formatDateTime(item.created_at)}</small></div>
+          {!item.read_at && <button className="text-button" type="button" onClick={() => readOne(item)}>Marcar como lida</button>}
+        </article>)}</div>}
+      </div>
+    </>}
+  </section>;
+}
+
 export function NotificationsPage() {
+  const { mode } = useNotifications();
+  return mode === 'personal' ? <PersonalNotifications /> : <StaffNotifications />;
+}
+
+function StaffNotifications() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

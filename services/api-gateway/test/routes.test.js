@@ -107,3 +107,43 @@ test('all mapped /api prefixes are stripped before forwarding', async (t) => {
         });
     }
 });
+
+test('rotas de recuperação de senha, verificação de e-mail e OAuth dispensam token', async (t) => {
+    const cases = [
+        { method: 'POST', path: '/api/auth/forgot-password', expected: '/auth/forgot-password' },
+        { method: 'POST', path: '/api/auth/reset-password', expected: '/auth/reset-password' },
+        { method: 'POST', path: '/api/auth/verify-email', expected: '/auth/verify-email' },
+        { method: 'GET', path: '/api/auth/oauth/providers', expected: '/auth/oauth/providers' },
+        { method: 'GET', path: '/api/auth/oauth/google/callback?code=x&state=y', expected: '/auth/oauth/google/callback?code=x&state=y' }
+    ];
+    for (const route of cases) {
+        await t.test(`${route.method} ${route.path}`, async () => {
+            const response = await fetch(`${gatewayBaseUrl}${route.path}`, { method: route.method });
+            assert.equal(response.status, 200);
+            assert.deepEqual(await response.json(), { path: route.expected });
+        });
+    }
+});
+
+test('reenvio de verificação e refresh continuam exigindo token', async () => {
+    for (const path of ['/api/auth/resend-verification', '/api/auth/refresh']) {
+        const response = await fetch(`${gatewayBaseUrl}${path}`, { method: 'POST' });
+        assert.equal(response.status, 401);
+    }
+});
+
+test('CORS expõe Content-Disposition para downloads', async () => {
+    const response = await fetch(`${gatewayBaseUrl}/api/students`, {
+        headers: { Authorization: `Bearer ${createToken()}`, Origin: 'http://app.test' }
+    });
+    assert.equal(response.headers.get('access-control-expose-headers'), 'Content-Disposition');
+});
+
+test('responde com os cabeçalhos de segurança do helmet e sem x-powered-by', async () => {
+    const response = await fetch(`${gatewayBaseUrl}/health`);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('x-powered-by'), null);
+    assert.equal(response.headers.get('cross-origin-resource-policy'), 'cross-origin');
+    assert.ok(response.headers.get('x-frame-options'));
+    assert.ok(response.headers.get('strict-transport-security'));
+});

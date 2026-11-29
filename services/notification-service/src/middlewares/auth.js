@@ -18,4 +18,12 @@ function authenticate(req, res, next) {
 const requireRole = (...roles) => (req, res, next) =>
     roles.includes(req.user?.role) ? next() : next(new ForbiddenError('sem permissão'));
 
-module.exports = { authenticate, requireRole };
+// Notificações pessoais são ligadas ao e-mail do token, que precisa estar confirmado.
+function requireVerifiedEmail(req, res, next) {
+    const email = req.user?.email;
+    return req.user?.email_verified === true && typeof email === 'string' && email.trim()
+        ? next()
+        : next(new ForbiddenError('confirme seu e-mail para acessar os dados do aluno'));
+}
+
+module.exports = { authenticate, requireRole, requireVerifiedEmail };

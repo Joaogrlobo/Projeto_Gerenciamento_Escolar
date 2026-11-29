@@ -6,13 +6,15 @@ spec:
   replicas: 2
   selector: { matchLabels: { app: __NAME__ } }
   template:
-    metadata: { labels: { app: __NAME__ } }
+    metadata:
+      labels: { app: __NAME__ }
+      annotations: { prometheus.io/scrape: "true" }
     spec:
       containers:
         - name: __NAME__
-          image: distrischool/__NAME__:0.3
+          image: distrischool/__NAME__:0.4
           imagePullPolicy: Never
-          ports: [{ containerPort: __PORT__ }]
+          ports: [{ containerPort: __PORT__ }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: PORT, value: "__PORT__" }
             - name: POSTGRES_USER

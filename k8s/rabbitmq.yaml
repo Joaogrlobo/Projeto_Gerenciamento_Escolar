@@ -13,6 +13,8 @@ spec:
           ports:
             - { containerPort: 5672 }
             - { containerPort: 15672 }
+            # Plugin rabbitmq_prometheus, já ligado na imagem.
+            - { containerPort: 15692 }
           env:
             - name: RABBITMQ_DEFAULT_USER
               valueFrom: { secretKeyRef: { name: distrischool-secrets, key: rabbitmq-user } }
@@ -42,3 +44,4 @@ spec:
   ports:
     - { name: amqp, port: 5672, targetPort: 5672 }
     - { name: management, port: 15672, targetPort: 15672 }
+    - { name: prometheus, port: 15692, targetPort: 15692 }

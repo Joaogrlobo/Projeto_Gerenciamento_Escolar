@@ -3,9 +3,11 @@ const controller = require('../controllers/classes.controller');
 const { authenticate, requireRole } = require('../middlewares/auth');
 
 router.use(authenticate);
-router.get('/', requireRole('admin', 'staff', 'teacher'), controller.list);
-router.get('/:id/schedule', requireRole('admin', 'staff', 'teacher'), controller.schedule);
-router.get('/:id', requireRole('admin', 'staff', 'teacher'), controller.get);
+// Nome e horário da turma aparecem também no portal de alunos e responsáveis.
+const READERS = ['admin', 'staff', 'teacher', 'student', 'parent'];
+router.get('/', requireRole(...READERS), controller.list);
+router.get('/:id/schedule', requireRole(...READERS), controller.schedule);
+router.get('/:id', requireRole(...READERS), controller.get);
 router.post('/', requireRole('admin'), controller.create);
 router.put('/:id', requireRole('admin'), controller.update);
 router.patch('/:id', requireRole('admin'), controller.update);

@@ -1,0 +1,69 @@
+# Alertas do DistriSchool. Aparecem em Prometheus > Alerts e no Grafana.
+# Testes em alerts.test.yml (promtool test rules), rodados no CI.
+groups:
+  - name: distrischool
+    rules:
+      - alert: ServicoFora
+        expr: up{job="servicos"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} não responde às coletas do Prometheus"
+          description: "A coleta de {{ $labels.instance }} falha há mais de 1 minuto."
+
+      - alert: MuitosErros5xx
+        expr: |
+          sum by (service) (rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+            / sum by (service) (rate(http_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} com {{ $value | humanizePercentage }} de respostas 5xx"
+
+      - alert: LatenciaAlta
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} com p95 de {{ $value | humanizeDuration }}"
+
+      # Aberto (2) dura só o resetTimeout; depois o circuito fica meio aberto (1) até a próxima chamada
+      # testar o serviço. Por isso o alerta vale para "não fechado".
+      - alert: CircuitoAberto
+        expr: max by (service, upstream) (circuit_breaker_state) >= 1
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "Circuito de {{ $labels.service }} para {{ $labels.upstream }} não está fechado"
+          description: "A última chamada para {{ $labels.upstream }} falhou; as próximas são recusadas ou usadas como teste."
+
+      - alert: OutboxAcumulando
+        expr: sum by (service) (outbox_pending_events) > 100
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} eventos parados na outbox de {{ $labels.service }}"
+          description: "O relay não consegue publicar no RabbitMQ. Os eventos não se perdem, mas os avisos atrasam."
+
+      - alert: MensagensNaDLQ
+        expr: sum(rabbitmq_queue_messages{queue="distrischool.dlq"}) > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} mensagens na fila de mensagens mortas (distrischool.dlq)"
+          description: "Eventos que falharam em todas as tentativas. Veja o conteúdo no painel do RabbitMQ."
+
+      - alert: RabbitMQFora
+        expr: up{job="rabbitmq"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "RabbitMQ não responde às coletas do Prometheus"
+
+      - alert: PostgresFora
+        expr: up{job="postgres"} == 0 or pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL fora do ar ou inacessível pelo exporter"

@@ -1,0 +1,95 @@
+# Testes dos alertas: promtool test rules infra/prometheus/alerts.test.yml
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: serviço fora só alerta depois de 1 minuto sem coleta
+    interval: 1m
+    input_series:
+      - series: 'up{job="servicos", service="student-service", instance="student-service:9464"}'
+        values: '1 0 0 0'
+      - series: 'up{job="servicos", service="staff-service", instance="staff-service:9464"}'
+        values: '1 1 1 1'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ServicoFora
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: ServicoFora
+        exp_alerts:
+          - exp_labels: { severity: critical, job: servicos, service: student-service, instance: "student-service:9464" }
+            exp_annotations:
+              summary: "student-service não responde às coletas do Prometheus"
+              description: "A coleta de student-service:9464 falha há mais de 1 minuto."
+
+  - name: 10% de respostas 5xx por 5 minutos dispara o alerta
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_count{service="academic-service", route="/academic/grades", method="GET", status_code="200"}'
+        values: '0+54x15'
+      - series: 'http_request_duration_seconds_count{service="academic-service", route="/academic/grades", method="GET", status_code="503"}'
+        values: '0+6x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: MuitosErros5xx
+        exp_alerts:
+          - exp_labels: { severity: warning, service: academic-service }
+            exp_annotations:
+              summary: "academic-service com 10% de respostas 5xx"
+
+  - name: circuito aberto ou meio aberto alerta uma vez por par serviço/destino
+    interval: 1m
+    input_series:
+      - series: 'circuit_breaker_state{service="api-gateway", pod="api-gateway-a", upstream="student-service"}'
+        values: '2 2 2'
+      - series: 'circuit_breaker_state{service="api-gateway", pod="api-gateway-b", upstream="student-service"}'
+        values: '0 0 0'
+      - series: 'circuit_breaker_state{service="api-gateway", pod="api-gateway-a", upstream="staff-service"}'
+        values: '0 0 0'
+      # Meio aberto depois do resetTimeout continua alertando.
+      - series: 'circuit_breaker_state{service="academic-service", pod="academic-a", upstream="administrative-service"}'
+        values: '2 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CircuitoAberto
+        exp_alerts:
+          - exp_labels: { severity: warning, service: api-gateway, upstream: student-service }
+            exp_annotations:
+              summary: "Circuito de api-gateway para student-service não está fechado"
+              description: "A última chamada para student-service falhou; as próximas são recusadas ou usadas como teste."
+          - exp_labels: { severity: warning, service: academic-service, upstream: administrative-service }
+            exp_annotations:
+              summary: "Circuito de academic-service para administrative-service não está fechado"
+              description: "A última chamada para administrative-service falhou; as próximas são recusadas ou usadas como teste."
+
+  - name: outbox e DLQ
+    interval: 1m
+    input_series:
+      - series: 'outbox_pending_events{service="user-service", instance="user-service:9464"}'
+        values: '150x10'
+      - series: 'outbox_pending_events{service="staff-service", instance="staff-service:9464"}'
+        values: '3x10'
+      - series: 'rabbitmq_queue_messages{vhost="/", queue="distrischool.dlq"}'
+        values: '0 0 2 2 2'
+      - series: 'rabbitmq_queue_messages{vhost="/", queue="notification.events"}'
+        values: '500x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: OutboxAcumulando
+        exp_alerts:
+          - exp_labels: { severity: warning, service: user-service }
+            exp_annotations:
+              summary: "150 eventos parados na outbox de user-service"
+              description: "O relay não consegue publicar no RabbitMQ. Os eventos não se perdem, mas os avisos atrasam."
+      - eval_time: 1m
+        alertname: MensagensNaDLQ
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: MensagensNaDLQ
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "2 mensagens na fila de mensagens mortas (distrischool.dlq)"
+              description: "Eventos que falharam em todas as tentativas. Veja o conteúdo no painel do RabbitMQ."

@@ -1,3 +1,4 @@
+// Regras de negócio das turmas.
 const repository = require('../repositories/classes.repository');
 const { BadRequestError, NotFoundError } = require('../errors/AppError');
 const { publishEvent } = require('../messaging/publisher');

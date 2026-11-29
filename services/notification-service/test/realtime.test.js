@@ -115,6 +115,84 @@ test('closes with 4401 when token expires', async t => {
     assert.equal(code, 4401);
 });
 
+const personalToken = (role, email, emailVerified) => jwt.sign(
+    { role, sub: 2, email, email_verified: emailVerified },
+    secret,
+    { expiresIn: '1h' }
+);
+
+const personalLive = {
+    kind: 'personal',
+    audience: [],
+    recipients: ['mae@familia.com'],
+    notification: {
+        id: 7,
+        type: 'attendance.recorded',
+        title: 'Falta registrada',
+        message: 'Falta registrada para Ana em 09/11/2026.',
+        student_id: 10,
+        created_at: '2026-11-10T00:00:00Z',
+        recipient_email: 'mae@familia.com'
+    }
+};
+
+async function waitFor(messages, type) {
+    while (!messages.some(message => message.type === type)) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+    }
+}
+
+test('accepts student and parent sockets', async t => {
+    const { url } = await startHub(t);
+    for (const role of ['student', 'parent']) {
+        const { socket, messages } = await connect(url, personalToken(role, 'x@y.z', true));
+        assert.ok(messages.some(message => message.type === 'ready'));
+        socket.close();
+    }
+});
+
+test('delivers personal notifications only to matching verified e-mails', async t => {
+    const { hub, url } = await startHub(t);
+    const parent = await connect(url, personalToken('parent', 'Mae@Familia.com', true));
+    const unverified = await connect(url, personalToken('parent', 'mae@familia.com', false));
+    const other = await connect(url, personalToken('student', 'outro@familia.com', true));
+    const admin = await connect(url, token('admin'));
+
+    hub.broadcast(personalLive);
+    await waitFor(parent.messages, 'personal');
+    await new Promise(resolve => setTimeout(resolve, 30));
+
+    const received = parent.messages.find(message => message.type === 'personal');
+    assert.deepEqual(received, {
+        type: 'personal',
+        notification: {
+            id: 7,
+            type: 'attendance.recorded',
+            title: 'Falta registrada',
+            message: 'Falta registrada para Ana em 09/11/2026.',
+            student_id: 10,
+            created_at: '2026-11-10T00:00:00Z'
+        }
+    });
+    for (const client of [unverified, other, admin]) {
+        assert.equal(client.messages.some(message => message.type === 'personal' || message.type === 'notification'), false);
+    }
+    for (const client of [parent, unverified, other, admin]) client.socket.close();
+});
+
+test('staff notifications still go by role and never to parents', async t => {
+    const { hub, url } = await startHub(t);
+    const parent = await connect(url, personalToken('parent', 'mae@familia.com', true));
+    const staff = await connect(url, personalToken('staff', 'secretaria@escola.com', true));
+    hub.broadcast({ ...notification, audience: ['admin', 'staff'] });
+    await waitFor(staff.messages, 'notification');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(parent.messages.some(message => message.type === 'notification'), false);
+    assert.equal(staff.messages.some(message => message.type === 'personal'), false);
+    parent.socket.close();
+    staff.socket.close();
+});
+
 function fakeChannel() {
     const calls = { ack: 0, nack: 0, sent: 0 };
     return {

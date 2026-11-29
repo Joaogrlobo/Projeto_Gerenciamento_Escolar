@@ -1,11 +1,13 @@
 // Aplicação Express: middlewares globais, health check, rotas e tratamento de erros.
 const express = require('express');
+const { httpMetrics } = require('./observability/metrics');
 const cors = require('cors');
 const config = require('./config/env');
 const studentsRoutes = require('./routes/students.routes');
 const errorHandler = require('./middlewares/error-handler');
 
 const app = express();
+app.use(httpMetrics);
 app.use(cors({ origin: config.corsOrigin }));
 app.use(express.json());
 

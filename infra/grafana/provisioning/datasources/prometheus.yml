@@ -1,0 +1,12 @@
+# Fonte de dados padrão do Grafana. O mesmo arquivo serve ao compose e ao Kubernetes (Service "prometheus").
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
+    jsonData:
+      timeInterval: 15s

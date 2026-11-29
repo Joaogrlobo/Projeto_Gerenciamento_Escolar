@@ -5,6 +5,7 @@ const dependencies = require('../clients/dependencies.client');
 const { publishEvent } = require('../messaging/publisher');
 const { withTransaction } = require('../config/db');
 const { BadRequestError, NotFoundError, ConflictError } = require('../errors/AppError');
+const { parseAcademicYear } = require('../utils/academic');
 
 function positiveInteger(value) {
     return /^\d+$/.test(String(value))
@@ -43,7 +44,8 @@ async function list(filters) {
         ...filters,
         enrollment_id: filters.enrollment_id ?? filters.enrollmentId,
         student_id: filters.student_id ?? filters.studentId,
-        course_id: filters.course_id ?? filters.class_id ?? filters.classId
+        course_id: filters.course_id ?? filters.class_id ?? filters.classId,
+        academic_year: parseAcademicYear(filters.academic_year ?? filters.academicYear)
     };
     for (const field of ['enrollment_id', 'student_id', 'course_id']) {
         if (normalized[field] !== undefined && !positiveInteger(normalized[field])) {

@@ -52,7 +52,7 @@ Route -> Controller -> Service -> Repository -> config/db
 - **Service (`services/`)**: valida dados e regras, coordena repositories e lança erros de aplicação. Não conhece `req`/`res` nem escreve SQL.
 - **Repository (`repositories/`)**: executa SQL parametrizado, retorna resultados e não importa services nem implementa regras de domínio.
 - **Configuração (`config/`)**: lê e valida variáveis de ambiente e mantém configuração de conexão.
-- **Banco/esquema (`database/`)**: inicializa tabelas do próprio serviço; apenas o serviço de usuários executa seed administrativo.
+- **Banco/esquema (`infra/flyway/sql/<banco>/`)**: migrations versionadas do Flyway, aplicadas antes de o serviço subir; o serviço não cria tabelas no boot. Apenas o serviço de usuários executa seed administrativo.
 - **Middlewares (`middlewares/`)**: autenticação JWT, checagem de perfil e tratamento de erros.
 - **Aplicação e entrada (`app.js`, `index.js`)**: compõe Express, health check, routers, inicialização de banco e listener.
 

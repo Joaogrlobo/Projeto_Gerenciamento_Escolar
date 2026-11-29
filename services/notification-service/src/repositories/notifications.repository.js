@@ -1,8 +1,8 @@
 // Consultas SQL parametrizadas do log de notificações.
 const { pool } = require('../config/db');
 
-async function insert(event) {
-    const { rows } = await pool.query(
+async function insert(event, db = pool) {
+    const { rows } = await db.query(
         `INSERT INTO event_log(event_id, type, message, payload, occurred_at, audience)
          VALUES($1, $2, $3, $4::jsonb, $5, $6)
          ON CONFLICT(event_id) DO NOTHING

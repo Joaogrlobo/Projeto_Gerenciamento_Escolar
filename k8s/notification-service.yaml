@@ -5,13 +5,15 @@ spec:
   replicas: 2
   selector: { matchLabels: { app: notification-service } }
   template:
-    metadata: { labels: { app: notification-service } }
+    metadata:
+      labels: { app: notification-service }
+      annotations: { prometheus.io/scrape: "true" }
     spec:
       containers:
         - name: notification-service
-          image: distrischool/notification-service:0.3
+          image: distrischool/notification-service:0.4
           imagePullPolicy: Never
-          ports: [{ containerPort: 3006 }]
+          ports: [{ containerPort: 3006 }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: PORT, value: "3006" }
             - name: POSTGRES_USER
@@ -26,6 +28,10 @@ spec:
             - name: RABBITMQ_PASSWORD
               valueFrom: { secretKeyRef: { name: distrischool-secrets, key: rabbitmq-password } }
             - { name: RABBITMQ_URL, value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672" }
+            - { name: APP_URL, value: "http://localhost:3000" }
+            - { name: SMTP_HOST, value: "mailpit" }
+            - { name: SMTP_PORT, value: "1025" }
+            - { name: MAIL_FROM, value: "SchoolFlow <nao-responda@schoolflow.local>" }
           readinessProbe:
             httpGet: { path: /health, port: 3006 }
             initialDelaySeconds: 5

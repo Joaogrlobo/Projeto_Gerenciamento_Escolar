@@ -3,6 +3,9 @@ const STAFF = ['admin', 'staff'];
 const CLASSROOM = ['admin', 'staff', 'teacher'];
 const EXACT = {
     'user.logged': [],
+    // Só alimenta a projeção de contatos; não aparece para a equipe.
+    'student.contacts_updated': [],
+    'calendar.updated': CLASSROOM,
     'class.created': STAFF,
     'average.calculated': CLASSROOM,
     'attendance.recorded': CLASSROOM,

@@ -39,9 +39,24 @@ O SchoolFlow é um sistema distribuído de gestão escolar. Os serviços de usu�
 - **RF20:** verificar que uma criação administrativa não falha quando RabbitMQ está parado, restaurar o broker e observar uma segunda notificação após reconexão.
 - **RF21:** aplicar rate limit ao login como último caso do smoke test e aguardar a janela liberar uma nova autenticação.
 - **RF22:** executar smoke test com `BaseUrl`, dados únicos, relatório `PASS`/`FAIL` com status HTTP, limpeza dos registros gerados mesmo em falha e código de saída não zero quando houver falhas.
-- **RF23:** entregar notificações em tempo real por WebSocket aos perfis `admin`, `staff` e `teacher`, conforme o público de cada tipo de evento.
+- **RF23:** entregar notificações em tempo real por WebSocket aos perfis `admin`, `staff` e `teacher`, conforme o público de cada tipo de evento, e as notificações pessoais a alunos e responsáveis (RF37).
 - **RF24:** informar a quantidade de notificações não lidas por usuário e permitir marcá-las como vistas.
 - **RF25:** executar teste de caos em `scripts/chaos-test.sh` com relatório `PASS`/`FAIL` e religamento do que foi parado.
+
+### Funcionalidades complementares
+
+- **RF26 — Recuperação de senha:** `POST /api/auth/forgot-password` envia por e-mail um link de uso único válido por 1 hora, sem revelar se o e-mail existe; `POST /api/auth/reset-password` troca a senha.
+- **RF27 — Verificação de e-mail:** o cadastro público envia um link de confirmação (48 horas). Contas não verificadas entram no sistema, mas não acessam dados de alunos ligados ao próprio e-mail.
+- **RF28 — OAuth2:** login com Google pelo fluxo authorization code, com `state` assinado e preso ao navegador por cookie. O botão só aparece quando `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` estão configurados.
+- **RF29 — Alunos:** listagem paginada; exportação da relação de alunos em CSV e PDF; upload, download e remoção de documentos (PDF, PNG e JPEG de até 5 MB, com o tipo conferido pelo conteúdo); cadastro de responsáveis; histórico acadêmico integrado por ano letivo, com médias, frequência e situação, também em PDF.
+- **RF30 — Relatórios de desempenho de professores:** média, taxa de aprovação, frequência e notas lançadas por turma e disciplina de cada professor. O professor vê só o próprio relatório.
+- **RF31 — Calendário escolar:** eventos, provas, reuniões, recessos, início e fim do ano letivo; geração idempotente dos feriados nacionais (incluindo os móveis, a partir da Páscoa); contagem de dias letivos.
+- **RF32 — Importação por Excel:** modelo `.xlsx` e importação de disciplinas, turmas, horários e calendário, com simulação (`dry_run`) e resultado por linha. Os horários passam pelas mesmas regras de conflito do cadastro manual.
+- **RF33 — Chamada por QR code:** o professor abre uma chamada com validade curta, e o aluno registra presença lendo o QR code no próprio celular. Ao encerrar, quem não registrou pode ser marcado ausente.
+- **RF34 — Relatório de faltas e filtro por ano letivo:** relatório completo por aluno (presenças, faltas, atrasos, justificativas, datas das faltas e alerta abaixo de 75%), com filtros de ano letivo, turma e período e exportação em CSV e PDF.
+- **RF35 — Relatórios gerais:** visão geral do ano com totais, médias e frequência por turma e disciplina, e lista de alunos em risco.
+- **RF36 — Portal de pais e alunos:** o aluno e os responsáveis veem notas, médias, frequência, histórico e calendário dos alunos vinculados ao seu e-mail verificado.
+- **RF37 — Notificações para pais:** falta, atraso, nota lançada, média abaixo de 6 e mudança de matrícula geram notificação no portal, em tempo real pelo WebSocket e por e-mail.
 
 ## Contratos de rota e perfis
 

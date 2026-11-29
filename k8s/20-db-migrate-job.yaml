@@ -1,0 +1,21 @@
+# Aplica as migrations do Flyway nos seis bancos. Rode ANTES dos serviços (veja o README).
+# Um Job não pode ser reaplicado com a imagem alterada: apague-o antes (kubectl delete job db-migrate).
+apiVersion: batch/v1
+kind: Job
+metadata: { name: db-migrate, namespace: distrischool }
+spec:
+  backoffLimit: 4
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: db-migrate
+          image: distrischool/db-migrate:0.4
+          imagePullPolicy: Never
+          env:
+            - { name: DB_HOST, value: postgres }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: distrischool-secrets, key: postgres-user } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: distrischool-secrets, key: postgres-password } }

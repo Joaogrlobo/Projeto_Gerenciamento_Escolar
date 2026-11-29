@@ -1,13 +1,30 @@
-// Rotas de alunos com autenticação e perfis autorizados.
+// Rotas de alunos com autenticação e perfis autorizados (/export e /me antes de /:id).
 const router = require('express').Router();
 const studentsController = require('../controllers/students.controller');
+const guardiansController = require('../controllers/guardians.controller');
+const documentsController = require('../controllers/documents.controller');
 const { authenticate, requireRole } = require('../middlewares/auth');
+const { uploadDocumentFile } = require('../middlewares/upload');
+
+const staff = requireRole('admin', 'teacher', 'staff');
+const office = requireRole('admin', 'staff');
 
 router.use(authenticate);
-router.get('/', requireRole('admin', 'teacher', 'staff'), studentsController.list);
-router.get('/:id', requireRole('admin', 'teacher', 'staff'), studentsController.get);
-router.post('/', requireRole('admin', 'staff'), studentsController.create);
-router.put('/:id', requireRole('admin', 'staff'), studentsController.update);
+router.get('/', staff, studentsController.list);
+router.get('/export', office, studentsController.exportFile);
+router.get('/me', requireRole('student', 'parent'), studentsController.mine);
+router.get('/:id', staff, studentsController.get);
+router.post('/', office, studentsController.create);
+router.put('/:id', office, studentsController.update);
 router.delete('/:id', requireRole('admin'), studentsController.remove);
+
+router.get('/:id/guardians', staff, guardiansController.list);
+router.post('/:id/guardians', office, guardiansController.create);
+router.delete('/:id/guardians/:guardianId', office, guardiansController.remove);
+
+router.get('/:id/documents', office, documentsController.list);
+router.post('/:id/documents', office, uploadDocumentFile, documentsController.upload);
+router.get('/:id/documents/:docId/download', office, documentsController.download);
+router.delete('/:id/documents/:docId', office, documentsController.remove);
 
 module.exports = router;

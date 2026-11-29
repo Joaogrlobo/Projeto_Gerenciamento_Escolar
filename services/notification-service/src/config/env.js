@@ -12,5 +12,15 @@ module.exports = {
     databaseUrl: process.env.DATABASE_URL,
     jwtSecret: process.env.JWT_SECRET,
     corsOrigin: parseOrigins(process.env.CORS_ORIGIN),
-    rabbitmqUrl: process.env.RABBITMQ_URL
+    rabbitmqUrl: process.env.RABBITMQ_URL,
+    appUrl: process.env.APP_URL || 'http://localhost:3000',
+    smtp: {
+        host: process.env.SMTP_HOST || '',
+        port: Number(process.env.SMTP_PORT) || 1025,
+        user: process.env.SMTP_USER || '',
+        password: process.env.SMTP_PASSWORD || '',
+        from: process.env.MAIL_FROM || 'SchoolFlow <nao-responda@schoolflow.local>',
+        // Limite de espera por envio, para o SMTP lento não segurar o consumo de eventos.
+        timeoutMs: Number(process.env.MAIL_TIMEOUT_MS) || 5000
+    }
 };

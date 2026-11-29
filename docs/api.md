@@ -4,7 +4,7 @@
 
 As chamadas de serviço do cliente são encaminhadas pelo gateway em `http://localhost:8080`. As rotas abaixo são caminhos públicos do gateway, incluindo o prefixo `/api`. `/health` e `/health/services` são endpoints de diagnóstico do próprio gateway e não usam `/api`. As portas dos serviços de domínio não são a entrada HTTP do cliente.
 
-Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públicos. `401` indica ausência/token inválido; `403`, perfil não autorizado; `404`, recurso inexistente; `409`, duplicidade/conflito; `429`, limite de requisições. Os status específicos de sucesso estão na tabela e nos controllers dos serviços.
+Rotas protegidas usam `Authorization: Bearer <JWT>`. Login, registro, recuperação de senha, verificação de e-mail e o fluxo OAuth2 são públicos. O JWT traz `sub`, `name`, `role`, `email` e `email_verified`. `401` indica ausência/token inválido; `403`, perfil não autorizado; `404`, recurso inexistente; `409`, duplicidade/conflito; `429`, limite de requisições. Os status específicos de sucesso estão na tabela e nos controllers dos serviços.
 
 ## Endpoints e perfis
 
@@ -17,11 +17,28 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públ
 | `POST` | `/api/auth/register` | Público |
 | `POST` | `/api/auth/login` | Público; sujeito a rate limit |
 | `GET` | `/api/auth/me` | Qualquer usuário autenticado |
+| `POST` | `/api/auth/forgot-password` | Público; sempre `202`; sujeito a rate limit |
+| `POST` | `/api/auth/reset-password` | Público; token de uso único (1 h); sujeito a rate limit |
+| `POST` | `/api/auth/verify-email` | Público; token do link enviado por e-mail (48 h) |
+| `POST` | `/api/auth/resend-verification` | Qualquer usuário autenticado; sujeito a rate limit |
+| `POST` | `/api/auth/refresh` | Qualquer usuário autenticado; reemite o token com os dados atuais |
+| `GET` | `/api/auth/oauth/providers` | Público |
+| `GET` | `/api/auth/oauth/google/start` | Público; redireciona ao Google (`503` sem credenciais) |
+| `GET` | `/api/auth/oauth/google/callback` | Público; redireciona ao frontend com o token |
 | `POST` | `/api/users` | `admin` |
 | `GET` | `/api/users` | `admin` |
-| `GET` | `/api/students` | `admin`, `teacher`, `staff` |
+| `GET` | `/api/students` | `admin`, `teacher`, `staff`; paginado (`page`, `page_size` até 100, `q`, `class_name`, `ids`) |
+| `GET` | `/api/students/export?format=csv\|pdf` | `admin`, `staff` |
+| `GET` | `/api/students/me` | `student`, `parent` com e-mail verificado |
 | `POST` | `/api/students` | `admin`, `staff` |
 | `GET` | `/api/students/:id` | `admin`, `teacher`, `staff` |
+| `GET` | `/api/students/:id/guardians` | `admin`, `teacher`, `staff` |
+| `POST` | `/api/students/:id/guardians` | `admin`, `staff` |
+| `DELETE` | `/api/students/:id/guardians/:guardianId` | `admin`, `staff` |
+| `GET` | `/api/students/:id/documents` | `admin`, `staff` |
+| `POST` | `/api/students/:id/documents` | `admin`, `staff`; multipart `file` + `kind`; PDF/PNG/JPEG até 5 MB |
+| `GET` | `/api/students/:id/documents/:docId/download` | `admin`, `staff` |
+| `DELETE` | `/api/students/:id/documents/:docId` | `admin`, `staff` |
 | `PUT` | `/api/students/:id` | `admin`, `staff` |
 | `DELETE` | `/api/students/:id` | `admin` |
 | `GET` | `/api/employees` | `admin`, `staff`, `teacher` |
@@ -34,10 +51,10 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públ
 
 | Método | Endpoint | Perfil |
 |---|---|---|
-| `GET` | `/api/administrative/classes` | `admin`, `staff`, `teacher` |
+| `GET` | `/api/administrative/classes` | todos os perfis autenticados |
 | `POST` | `/api/administrative/classes` | `admin` |
-| `GET` | `/api/administrative/classes/:id` | `admin`, `staff`, `teacher` |
-| `GET` | `/api/administrative/classes/:id/schedule` | `admin`, `staff`, `teacher` |
+| `GET` | `/api/administrative/classes/:id` | todos os perfis autenticados |
+| `GET` | `/api/administrative/classes/:id/schedule` | todos os perfis autenticados |
 | `PUT`, `PATCH` | `/api/administrative/classes/:id` | `admin` |
 | `DELETE` | `/api/administrative/classes/:id` | `admin` |
 | `GET` | `/api/administrative/subjects` | `admin`, `staff`, `teacher` |
@@ -50,6 +67,13 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públ
 | `DELETE` | `/api/administrative/allocations` | `admin` |
 | `DELETE` | `/api/administrative/allocations/:id` | `admin` |
 | `GET` | `/api/administrative/teachers/:teacherId/schedule` | `admin`, `staff`, `teacher` |
+| `GET` | `/api/administrative/calendar` | todos os perfis autenticados (`school_year`, `from`, `to`, `type`, `class_id`) |
+| `GET` | `/api/administrative/calendar/summary` | todos os perfis autenticados; dias letivos do ano |
+| `GET` | `/api/administrative/calendar/:id` | todos os perfis autenticados |
+| `POST`, `PUT`, `PATCH`, `DELETE` | `/api/administrative/calendar[/:id]` | `admin`, `staff` |
+| `POST` | `/api/administrative/calendar/holidays/national` | `admin`, `staff`; feriados nacionais do ano, idempotente |
+| `GET` | `/api/administrative/import/template` | `admin`; modelo `.xlsx` |
+| `POST` | `/api/administrative/import?dry_run=true\|false` | `admin`; multipart `file` (`.xlsx`, até 2 MB) |
 
 ### Acadêmico
 
@@ -70,6 +94,20 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públ
 | `GET` | `/api/academic/attendance/summary` | `admin`, `teacher`, `staff` |
 | `GET` | `/api/academic/students/:id/average` | `admin`, `teacher`, `staff` |
 | `GET` | `/api/academic/students/:id/attendance` | `admin`, `teacher`, `staff` |
+| `GET` | `/api/academic/students/:id/history[?format=pdf]` | `admin`, `teacher`, `staff`; `student`/`parent` só do aluno vinculado |
+| `GET` | `/api/academic/portal/students` | `student`, `parent` |
+| `GET` | `/api/academic/portal/students/:id` | `student`, `parent` (aluno vinculado) |
+| `GET` | `/api/academic/reports/overview` | `admin`, `staff` |
+| `GET` | `/api/academic/reports/attendance` | `admin`, `staff`, `teacher` |
+| `GET` | `/api/academic/reports/teachers[/:teacherId]` | `admin`, `staff`; `teacher` vê só o próprio |
+| `POST` | `/api/academic/attendance/sessions` | `admin`, `teacher`; abre chamada por QR code |
+| `GET` | `/api/academic/attendance/sessions/:id` | `admin`, `teacher` |
+| `POST` | `/api/academic/attendance/sessions/:id/close` | `admin`, `teacher` |
+| `POST` | `/api/academic/attendance/checkin` | `student`; registra presença lendo o QR code |
+
+Frequência, notas e relatórios aceitam `academic_year=AAAA`. Os relatórios aceitam `format=csv` ou `format=pdf` para download; sem `format` respondem JSON. A frequência mínima considerada é 75% e a média mínima, 6,0.
+
+Perfis `student` e `parent` só enxergam alunos ligados ao e-mail do token (`students.email` para o aluno; responsáveis cadastrados no aluno para os pais), e apenas com `email_verified = true`.
 
 ### Notificações
 
@@ -78,7 +116,12 @@ Rotas protegidas usam `Authorization: Bearer <JWT>`. Login e registro são públ
 | `GET` | `/api/notifications` | `admin`, `staff`, `teacher` |
 | `GET` | `/api/notifications/unread-count` | `admin`, `staff`, `teacher` |
 | `POST` | `/api/notifications/seen` | `admin`, `staff`, `teacher` |
-| WebSocket | `/ws/notifications` | Token enviado na primeira mensagem |
+| `GET` | `/api/notifications/mine` | qualquer perfil com e-mail verificado (pensado para `student`/`parent`) |
+| `GET` | `/api/notifications/mine/unread-count` | idem |
+| `POST` | `/api/notifications/mine/read` | idem; `{ ids }` opcional |
+| WebSocket | `/ws/notifications` | Token enviado na primeira mensagem; todos os perfis |
+
+Notificações pessoais vão para os responsáveis e para o próprio aluno: falta (`attendance.recorded` com `absent`), atraso (`late`), nota lançada (`grade.posted`), média abaixo de 6 (`average.calculated`) e mudança de matrícula. Cada uma também é enviada por e-mail (no ambiente local, para o Mailpit em `http://localhost:8025`) e chega em tempo real como `{ "type": "personal", "notification": { ... } }`.
 
 Cada perfil recebe apenas os tipos de evento do seu público, definidos em `services/notification-service/src/services/audience.js`. O protocolo do WebSocket está em [mensageria.md](mensageria.md).
 

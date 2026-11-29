@@ -4,7 +4,13 @@ const { validateAllocation } = require('../src/services/allocations.service');
 const { validateClass } = require('../src/services/classes.service');
 const { validateSubject } = require('../src/services/subjects.service');
 const { BadRequestError } = require('../src/errors/AppError');
-const schema = require('../src/database/schema');
+const fs = require('node:fs');
+const path = require('node:path');
+// O esquema agora é criado pelo Flyway: os testes leem a migration baseline.
+const schema = fs.readFileSync(
+    path.join(__dirname, '../../../infra/flyway/sql/administrative/V1__baseline.sql'),
+    'utf8'
+);
 
 const validAllocation = {
     class_id: 3,
@@ -83,6 +89,8 @@ test('schema uses class year for allocations and includes the required constrain
     assert.match(schema, /UNIQUE\(name, school_year\)/);
     assert.match(schema, /weekday BETWEEN 1 AND 5/);
     assert.match(schema, /room VARCHAR\(80\),/);
-    assert.doesNotMatch(schema, /grade VARCHAR|school_year VARCHAR|code VARCHAR|description TEXT/);
+    // calendar_events tem description TEXT por contrato; as tabelas acadêmicas não.
+    const withoutCalendar = schema.replace(/CREATE TABLE IF NOT EXISTS calendar_events \([\s\S]*?\n\);/, '');
+    assert.doesNotMatch(withoutCalendar, /grade VARCHAR|school_year VARCHAR|code VARCHAR|description TEXT/);
     assert.doesNotMatch(schema.match(/CREATE TABLE IF NOT EXISTS allocations \([\s\S]*?\n\);/)[0], /school_year/);
 });

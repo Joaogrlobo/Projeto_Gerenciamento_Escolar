@@ -5,13 +5,15 @@ spec:
   replicas: 2
   selector: { matchLabels: { app: staff-service } }
   template:
-    metadata: { labels: { app: staff-service } }
+    metadata:
+      labels: { app: staff-service }
+      annotations: { prometheus.io/scrape: "true" }
     spec:
       containers:
         - name: staff-service
-          image: distrischool/staff-service:0.3
+          image: distrischool/staff-service:0.4
           imagePullPolicy: Never
-          ports: [{ containerPort: 3003 }]
+          ports: [{ containerPort: 3003 }, { name: metrics, containerPort: 9464 }]
           env:
             - { name: PORT, value: "3003" }
             - name: POSTGRES_USER

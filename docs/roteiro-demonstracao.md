@@ -30,7 +30,8 @@ Dados que o seed cria (IDs fixos num banco recém-criado):
 | Grade horária | 15 alocações: cada turma tem as 5 disciplinas, uma por dia (seg a sex) |
 | Notas | Mat., Port. e Ciências: prova (peso 2) + trabalho (peso 1) por aluno, com médias já calculadas |
 | Frequência | Semana passada inteira, com algumas faltas e atrasos |
-| Logins extras (senha `Demo@123`) | `prof.ana@` (teacher), `secretaria@` (staff), `aluno.lucas@` (student) |
+| Logins extras (senha `Demo@123`) | `prof.ana@` (teacher), `secretaria@` (staff), `aluno.lucas@` (student), `responsavel.paula@` (parent: Lucas e Sofia) |
+| Calendário 2026 | Feriados nacionais, início e fim do ano letivo, recesso de julho, provas, reunião de pais e feira de ciências |
 
 ---
 
@@ -216,6 +217,18 @@ bash scripts/chaos-test.sh
 Roda em ~1 min e imprime `PASS` para: filas com dead-letter, Circuit Breaker abrindo (503 imediato), recuperação após religar o serviço, outbox com RabbitMQ parado, fila durável com o serviço de notificações parado e mensagem inválida desviada para a **DLQ**. No final, mostrar a mensagem na fila `distrischool.dlq` no painel do RabbitMQ.
 
 ---
+
+## 4b. Funcionalidades complementares (8 min)
+
+Deixe o Mailpit aberto em http://localhost:8025: os e-mails aparecem lá na hora.
+
+1. **Recuperação de senha e verificação de e-mail:** em uma janela anônima, crie uma conta em "Cadastre-se". Mostre o e-mail de confirmação no Mailpit e clique no link. Depois, em "Esqueci minha senha", mostre o link de redefinição chegando.
+2. **Alunos:** mostre a paginação, exporte em CSV e PDF e abra a "Ficha" de Lucas. Nela estão os responsáveis, o upload de um PDF em Documentos e o Histórico acadêmico (baixe o PDF).
+3. **Calendário:** abra o mês com feriado e mostre o resumo de dias letivos. Como admin, use "Importar feriados nacionais" de outro ano.
+4. **Importação por Excel:** em Importação, baixe o modelo, rode "Validar (simulação)" e mostre o resultado por linha.
+5. **Chamada por QR code:** como `prof.ana@`, em Frequência, abra a chamada do 6º Ano A e mostre o QR. Em outra janela, como `aluno.lucas@`, abra o link do QR (ou cole o código em `/checkin`): a presença aparece na lista do professor. Encerre a chamada marcando ausentes.
+6. **Notificações para pais:** entre como `responsavel.paula@`. O portal mostra Lucas e Sofia, e a falta registrada no passo anterior aparece em Notificações e como e-mail no Mailpit.
+7. **Relatórios:** como admin, mostre a Visão geral (alunos em risco), o relatório de Frequência filtrado por turma e "abaixo de 75%", e o de Professores. Exporte um deles em PDF. Como `prof.ana@`, mostre que a professora só vê o próprio desempenho.
 
 ## 5. Encerramento (1 min)
 

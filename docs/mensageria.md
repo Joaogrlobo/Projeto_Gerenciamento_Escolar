@@ -39,9 +39,9 @@ tabela outbox_events ── relay (a cada 1 s) ──► exchange distrischool.e
 | Serviço | Eventos |
 |---|---|
 | `user-service` | `user.registered`, `user.logged` |
-| `student-service` | `student.created`, `student.updated`, `student.deleted` |
+| `student-service` | `student.created`, `student.updated`, `student.deleted`, `student.contacts_updated` |
 | `staff-service` | `employee.created`, `employee.updated`, `employee.deleted` |
-| `administrative-service` | `class.created`, `teacher.assigned`, `schedule.updated` |
+| `administrative-service` | `class.created`, `teacher.assigned`, `schedule.updated`, `calendar.updated` |
 | `academic-service` | `grade.posted`, `grade.updated`, `grade.deleted`, `attendance.recorded`, `enrollment.created`, `enrollment.status_changed`, `average.calculated` |
 
 Formato do envelope: `{ id, version, type, occurredAt, source, data }`. O `id` é um UUID usado para descartar duplicatas.
@@ -58,6 +58,12 @@ Formato do envelope: `{ id, version, type, occurredAt, source, data }`. O `id` �
 Depois de gravar um aviso, o `notification-service` publica em `distrischool.live`. Cada réplica tem uma fila exclusiva nessa exchange e entrega o aviso aos navegadores conectados a ela. Uma mensagem duplicada não gera novo aviso, porque só o registro realmente inserido é publicado.
 
 Protocolo em `ws://localhost:8080/ws/notifications`: o cliente envia `{"type":"auth","token":"..."}` e recebe `{"type":"ready"}`; depois, `{"type":"notification","notification":{...}}`. Token ausente, inválido ou vencido encerra a conexão com o código `4401`.
+
+## Notificações para alunos e responsáveis
+
+O `student-service` publica `student.contacts_updated` (nome, matrícula, turma, e-mail do aluno e e-mails dos responsáveis) sempre que um aluno ou responsável muda. O `notification-service` guarda esses dados numa projeção local (`student_contacts`), sem consultar outro serviço na hora de notificar. Ao receber falta, atraso, nota, média abaixo de 6 ou mudança de matrícula, grava uma linha em `personal_notifications` para cada destinatário na mesma transação do `event_log`, envia o e-mail depois do commit e publica o aviso em `distrischool.live` como `{ kind: 'personal', recipients, notification }`. O navegador recebe `{"type":"personal","notification":{...}}` somente se o e-mail do token for um dos destinatários e estiver verificado. Uma reentrega não repete linhas nem e-mails, porque o `event_id` já existe no `event_log`.
+
+A projeção só se preenche com eventos novos: alunos cadastrados antes desta versão passam a receber notificações depois da primeira alteração no cadastro ou nos responsáveis.
 
 ## Limitações
 

@@ -31,9 +31,11 @@ async function update(id, employee, database = pool) {
         `UPDATE employees SET
          name=COALESCE($1,name), phone=COALESCE($2,phone),
          qualification=COALESCE($3,qualification), subjects=COALESCE($4,subjects),
-         position=COALESCE($5,position), active=COALESCE($6,active)
+         position=COALESCE($5,position), active=COALESCE($6,active),
+         email=COALESCE($8,email)
          WHERE id=$7 RETURNING *`,
-        [employee.name, employee.phone, employee.qualification, employee.subjects, employee.position, employee.active, id]
+        [employee.name, employee.phone, employee.qualification, employee.subjects, employee.position, employee.active, id,
+            typeof employee.email === 'string' && employee.email.trim() ? employee.email.trim() : null]
     );
     return rows[0];
 }

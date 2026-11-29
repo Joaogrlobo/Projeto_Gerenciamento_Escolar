@@ -45,6 +45,14 @@ test('formatMessage covers new event types', () => {
     }
 });
 
+test('student.created mostra nome e matrícula quando o evento traz os dois', () => {
+    assert.equal(
+        service.formatMessage('student.created', { studentId: 7, name: 'Ana Lima', registration: 'DS2026099' }),
+        'Aluno cadastrado: Ana Lima (matrícula DS2026099)'
+    );
+    assert.equal(service.formatMessage('student.created', { registration: 'DS2026099' }), 'Aluno cadastrado: DS2026099');
+});
+
 test('user.logged is stored with empty audience', async t => {
     const insert = t.mock.method(repository, 'insert', async () => null);
     await service.recordEvent({ id: 'e1', type: 'user.logged', data: {} });

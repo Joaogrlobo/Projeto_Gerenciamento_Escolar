@@ -1,4 +1,5 @@
 const express = require('express');
+const helmet = require('helmet');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const config = require('./config/env');
 const routes = require('./config/routes');
@@ -7,12 +8,24 @@ const { createAuthMiddleware } = require('./middlewares/auth');
 const createRateLimiters = require('./middlewares/rate-limit');
 const requestId = require('./middlewares/request-id');
 const { getBreaker, circuitStates } = require('./resilience/proxy-breakers');
+const { createHttpMetrics } = require('./observability/metrics');
 
 const app = express();
 const rateLimiters = createRateLimiters(config.loginRateLimit);
 
+// Rótulo das métricas HTTP: a rota do próprio gateway ou o prefixo encaminhado (/api/students), nunca a URL com ids.
+function gatewayRoute(req) {
+    if (req.matchedRoute) return req.matchedRoute;
+    const path = req.originalUrl.split('?')[0];
+    const route = routes.find(({ prefix }) => path === prefix || path.startsWith(`${prefix}/`));
+    return route ? route.prefix : 'unmatched';
+}
+
 app.disable('x-powered-by');
+// Cabeçalhos de segurança (nosniff, HSTS, frame-options...). CORP cross-origin: o frontend fica em outra origem.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(requestId);
+app.use(createHttpMetrics(gatewayRoute));
 app.use(accessLog);
 app.use((req, res, next) => {
     const origin = req.get('Origin');
@@ -23,6 +36,8 @@ app.use((req, res, next) => {
         if (config.corsOrigin !== '*') {
             res.vary('Origin');
         }
+        // Permite ao frontend ler o nome dos arquivos exportados (CSV, PDF, documentos).
+        res.set('Access-Control-Expose-Headers', 'Content-Disposition');
     }
 
     if (req.method === 'OPTIONS') {
@@ -66,6 +81,10 @@ app.get('/health/services', async (_req, res) => {
 });
 
 app.post('/api/auth/login', rateLimiters.login);
+// Recuperação de senha também é alvo de força bruta e de envio em massa de e-mails.
+app.post('/api/auth/forgot-password', rateLimiters.passwordRecovery);
+app.post('/api/auth/reset-password', rateLimiters.passwordRecovery);
+app.post('/api/auth/resend-verification', rateLimiters.passwordRecovery);
 
 app.use(createAuthMiddleware(config.jwtSecret));
 
