@@ -16,7 +16,7 @@ async function upload(req, res) {
 }
 
 async function download(req, res) {
-    const document = await documentsService.getDocumentContent(req.params.id, req.params.docId);
+    const document = await documentsService.getDocumentContent(req.params.id, req.params.docId, req.user);
     res.set({
         'Content-Type': document.mime_type,
         'Content-Length': String(document.content.length),
@@ -28,7 +28,7 @@ async function download(req, res) {
 }
 
 async function remove(req, res) {
-    await documentsService.deleteDocument(req.params.id, req.params.docId);
+    await documentsService.deleteDocument(req.params.id, req.params.docId, req.user);
     res.status(204).end();
 }
 

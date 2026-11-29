@@ -33,4 +33,8 @@ async function remove(studentId, guardianId, database = pool) {
     return database.query('DELETE FROM student_guardians WHERE id=$1 AND student_id=$2', [guardianId, studentId]);
 }
 
-module.exports = { listByStudent, listByStudents, create, remove };
+async function removeAllByStudent(studentId, database = pool) {
+    await database.query('DELETE FROM student_guardians WHERE student_id=$1', [studentId]);
+}
+
+module.exports = { listByStudent, listByStudents, create, remove, removeAllByStudent };

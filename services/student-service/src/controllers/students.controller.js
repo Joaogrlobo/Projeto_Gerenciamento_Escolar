@@ -3,11 +3,11 @@ const studentsService = require('../services/students.service');
 const { contentDisposition } = require('../utils/format');
 
 async function list(req, res) {
-    res.json(await studentsService.listStudents(req.query));
+    res.json(await studentsService.listStudents(req.query, req.user));
 }
 
 async function exportFile(req, res) {
-    const { filename, contentType, body } = await studentsService.exportStudents(req.query);
+    const { filename, contentType, body } = await studentsService.exportStudents(req.query, req.user);
     res.set({
         'Content-Type': contentType,
         'Content-Disposition': contentDisposition(filename),
@@ -21,7 +21,7 @@ async function mine(req, res) {
 }
 
 async function get(req, res) {
-    res.json(await studentsService.getStudent(req.params.id));
+    res.json(await studentsService.getStudent(req.params.id, req.user));
 }
 
 async function create(req, res) {
@@ -29,11 +29,11 @@ async function create(req, res) {
 }
 
 async function update(req, res) {
-    res.json(await studentsService.updateStudent(req.params.id, req.body ?? {}));
+    res.json(await studentsService.updateStudent(req.params.id, req.body ?? {}, req.user));
 }
 
 async function remove(req, res) {
-    await studentsService.deleteStudent(req.params.id);
+    await studentsService.deleteStudent(req.params.id, req.user);
     res.status(204).end();
 }
 

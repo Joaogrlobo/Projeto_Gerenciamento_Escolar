@@ -74,12 +74,12 @@ test('add guardian to unknown student returns 404', async t => {
     assert.equal((await post(url, { name: 'Ana', email: 'a@b.com' })).status, 404);
 });
 
-test('teacher can list but not add guardians', async t => {
+test('teacher can list (with masked contacts) but not add guardians', async t => {
     installFakeDb(t, guardiansDb());
     const url = await startServer(t);
     const list = await fetch(`${url}/students/1/guardians`, { headers: authHeader({ role: 'teacher' }) });
     assert.equal(list.status, 200);
-    assert.deepEqual(await list.json(), [existing]);
+    assert.deepEqual(await list.json(), [{ ...existing, email: 'p***@escola.com' }]);
     assert.equal((await post(url, { name: 'Ana', email: 'a@b.com' }, 'teacher')).status, 403);
 });
 
