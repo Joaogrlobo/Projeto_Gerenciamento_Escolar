@@ -7,7 +7,8 @@
 #   https://PUBLIC_HOST/grafana/  -> Grafana (login próprio)
 #   https://PUBLIC_HOST/mailpit/  -> Mailpit (caixa de e-mail de demonstração, com senha)
 #   https://PUBLIC_HOST/prometheus/ -> Prometheus (usuário e senha conferidos pelo Caddy)
-# PostgreSQL e RabbitMQ ficam só na rede interna; acesse por túnel SSH (docs/deploy.md).
+#   https://PUBLIC_HOST/rabbitmq/   -> painel do RabbitMQ (login próprio: RABBITMQ_USER e RABBITMQ_PASSWORD)
+# O PostgreSQL fica só na rede interna; acesse por túnel SSH (docs/deploy.md).
 
 x-production: &production
   restart: unless-stopped
@@ -28,7 +29,7 @@ services:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [ api-gateway, grafana, mailpit, prometheus ]
+    depends_on: [ api-gateway, grafana, mailpit, prometheus, rabbitmq ]
 
   postgres:
     <<: *production
@@ -37,6 +38,8 @@ services:
   rabbitmq:
     <<: *production
     ports: !reset []
+    volumes:
+      - ./infra/rabbitmq/production.conf:/etc/rabbitmq/conf.d/20-production.conf:ro
 
   mailpit:
     <<: *production
