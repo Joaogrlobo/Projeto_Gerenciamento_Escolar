@@ -34,5 +34,6 @@ sed \
     -e "s|^MAILPIT_UI_AUTH=.*|MAILPIT_UI_AUTH=demo:$(secret 16)|" \
     .env.prod.example > "$env_file"
 
-echo "Criado $env_file (permissão 600). As senhas geradas (admin, Grafana, Mailpit) estão nele."
+scripts/deploy/prometheus-password.sh > /dev/null
+echo "Criado $env_file (permissão 600). As senhas geradas (admin, Grafana, Mailpit, Prometheus) estão nele."
 echo "Revise ADMIN_EMAIL e o SMTP antes de rodar scripts/deploy/deploy.sh."

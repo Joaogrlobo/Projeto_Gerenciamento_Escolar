@@ -19,9 +19,9 @@ env_value() { grep -E "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2- | sed -e 's/
 # Nada de subir produção com as senhas de exemplo do ambiente local.
 weak='^(postgres|admin|admin123|troque-este-segredo|troque-esta-senha)$'
 for name in PUBLIC_HOST PUBLIC_API_URL APP_URL CORS_ORIGIN POSTGRES_PASSWORD JWT_SECRET RABBITMQ_PASSWORD \
-    ADMIN_EMAIL ADMIN_PASSWORD GRAFANA_ADMIN_PASSWORD MAILPIT_UI_AUTH; do
+    ADMIN_EMAIL ADMIN_PASSWORD GRAFANA_ADMIN_PASSWORD MAILPIT_UI_AUTH PROMETHEUS_PASSWORD_HASH; do
     value="$(env_value "$name")"
-    [ -n "$value" ] || fail "$name está vazio no $ENV_FILE"
+    [ -n "$value" ] || fail "$name está vazio no $ENV_FILE (o PROMETHEUS_PASSWORD_HASH sai de scripts/deploy/prometheus-password.sh)"
     if [[ "$value" =~ $weak ]]; then fail "$name usa um valor padrão inseguro"; fi
 done
 jwt_secret="$(env_value JWT_SECRET)"
