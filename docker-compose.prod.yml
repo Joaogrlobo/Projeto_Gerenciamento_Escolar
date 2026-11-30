@@ -10,6 +10,11 @@
 #   https://PUBLIC_HOST/rabbitmq/   -> painel do RabbitMQ (login próprio: RABBITMQ_USER e RABBITMQ_PASSWORD)
 # O PostgreSQL fica só na rede interna; acesse por túnel SSH (docs/deploy.md).
 
+# Os arquivos de configuração entram por bind mount. Quando o git troca um deles, o container em execução
+# continua lendo a versão antiga, e o Compose só recria um container quando a definição dele muda.
+# Por isso o deploy.sh calcula um hash de cada configuração e o passa em CONFIG_SHA: mudou o conteúdo,
+# o Compose recria exatamente aquele container.
+
 x-production: &production
   restart: unless-stopped
   logging:
@@ -24,6 +29,7 @@ services:
       PUBLIC_HOST: ${PUBLIC_HOST:?defina PUBLIC_HOST no .env.prod}
       PROMETHEUS_USER: ${PROMETHEUS_USER:-admin}
       PROMETHEUS_PASSWORD_HASH: ${PROMETHEUS_PASSWORD_HASH:?rode scripts/deploy/prometheus-password.sh na VM}
+      CONFIG_SHA: ${CADDY_CONFIG_SHA:-}
     ports: [ "80:80", "443:443", "443:443/udp" ]
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -40,6 +46,8 @@ services:
     ports: !reset []
     volumes:
       - ./infra/rabbitmq/production.conf:/etc/rabbitmq/conf.d/20-production.conf:ro
+    environment:
+      CONFIG_SHA: ${RABBITMQ_CONFIG_SHA:-}
 
   mailpit:
     <<: *production
@@ -91,6 +99,8 @@ services:
       # na raiz, então o Grafana segue lendo http://prometheus:9090 sem mudança.
       - --web.external-url=https://${PUBLIC_HOST}/prometheus/
       - --web.route-prefix=/
+    environment:
+      CONFIG_SHA: ${PROMETHEUS_CONFIG_SHA:-}
 
   grafana:
     <<: *production
@@ -99,6 +109,7 @@ services:
       GF_SERVER_ROOT_URL: https://${PUBLIC_HOST}/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_SECURITY_COOKIE_SECURE: "true"
+      CONFIG_SHA: ${GRAFANA_CONFIG_SHA:-}
 
 volumes:
   caddy-data:
