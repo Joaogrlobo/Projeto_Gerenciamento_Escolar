@@ -28,6 +28,67 @@ function DataTable({ rows, columns, empty = 'Nenhum registro encontrado.' }) {
   </tbody></table></div>;
 }
 
+const WEEKDAY_NAMES = { 1: 'Segunda', 2: 'Terça', 3: 'Quarta', 4: 'Quinta', 5: 'Sexta', 6: 'Sábado', 7: 'Domingo' };
+const shortTime = (value) => String(value || '').slice(0, 5);
+
+// Grade semanal de um professor (GET /teachers/:id/schedule). Um professor logado já abre na própria grade.
+function TeacherSchedulePanel({ refreshKey }) {
+  const { user } = useAuth();
+  const [teachers, setTeachers] = useState([]);
+  const [teacherId, setTeacherId] = useState('');
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    http.get('/api/employees?type=teacher').then((data) => {
+      if (!active) return;
+      const items = recordsFrom(data);
+      setTeachers(items);
+      const email = String(user?.email || '').toLowerCase();
+      const own = email && items.find((item) => String(item.email || '').toLowerCase() === email);
+      if (own) setTeacherId(String(own.id));
+    }).catch((requestError) => { if (active) setError(requestError.message); });
+    return () => { active = false; };
+  }, [user?.email]);
+
+  useEffect(() => {
+    if (!teacherId) { setRows([]); return undefined; }
+    let active = true;
+    setLoading(true);
+    http.get(`/api/administrative/teachers/${encodeURIComponent(teacherId)}/schedule`)
+      .then((data) => {
+        if (!active) return;
+        setRows(recordsFrom(data?.allocations).map((item) => ({
+          id: item.id,
+          day: WEEKDAY_NAMES[item.weekday] || item.weekday,
+          time: `${shortTime(item.start_time)}–${shortTime(item.end_time)}`,
+          class_name: item.class_name,
+          subject_name: item.subject_name,
+          room: item.room,
+        })));
+        setError('');
+      })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [teacherId, refreshKey]);
+
+  return <div className="panel table-panel">
+    <div className="table-heading"><h2>Horários do professor</h2>
+      <select className="search" aria-label="Professor" value={teacherId} onChange={(event) => setTeacherId(event.target.value)}>
+        <option value="">Selecione o professor</option>
+        {teachers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+    </div>
+    <ErrorMessage>{error}</ErrorMessage>
+    {!teacherId ? <div className="state-message">Selecione um professor para ver a grade semanal.</div>
+      : loading ? <div className="state-message">Carregando horários…</div>
+      : <DataTable rows={rows} empty="Nenhuma aula alocada para este professor." columns={[['day', 'Dia'], ['time', 'Horário'], ['class_name', 'Turma'], ['subject_name', 'Disciplina'], ['room', 'Sala']]} />}
+  </div>;
+}
+
 export function AllocationsPage() {
   const [values, setValues] = useState({});
   const [records, setRecords] = useState([]);
@@ -36,6 +97,7 @@ export function AllocationsPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [classId, setClassId] = useState('');
+  const [version, setVersion] = useState(0);
   const canWrite = useCanWrite('allocations');
 
   const load = useCallback(async () => {
@@ -63,6 +125,7 @@ export function AllocationsPage() {
       });
       setMessage('Alocação criada com sucesso.');
       setValues({});
+      setVersion((current) => current + 1);
       await load();
     } catch (requestError) {
       setError(requestError.status === 409
@@ -84,6 +147,7 @@ export function AllocationsPage() {
         {loading ? <div className="state-message">Carregando horários…</div> : <DataTable rows={records} columns={Object.keys(records[0] || { id: '', class_id: '', subject_id: '', teacher_id: '', weekday: '', start_time: '', end_time: '', room: '' }).map((key) => [key, key])} />}
       </div>
     </div>
+    <div className="report-block"><TeacherSchedulePanel refreshKey={version} /></div>
   </section>;
 }
 
