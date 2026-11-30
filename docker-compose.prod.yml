@@ -6,7 +6,8 @@
 #   https://PUBLIC_HOST/          -> api-gateway (API e WebSocket)
 #   https://PUBLIC_HOST/grafana/  -> Grafana (login próprio)
 #   https://PUBLIC_HOST/mailpit/  -> Mailpit (caixa de e-mail de demonstração, com senha)
-# PostgreSQL, RabbitMQ e Prometheus ficam só na rede interna; acesse por túnel SSH (docs/deploy.md).
+#   https://PUBLIC_HOST/prometheus/ -> Prometheus (usuário e senha conferidos pelo Caddy)
+# PostgreSQL e RabbitMQ ficam só na rede interna; acesse por túnel SSH (docs/deploy.md).
 
 x-production: &production
   restart: unless-stopped
@@ -20,12 +21,14 @@ services:
     image: caddy:2.10-alpine
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST:?defina PUBLIC_HOST no .env.prod}
+      PROMETHEUS_USER: ${PROMETHEUS_USER:-admin}
+      PROMETHEUS_PASSWORD_HASH: ${PROMETHEUS_PASSWORD_HASH:?rode scripts/deploy/prometheus-password.sh na VM}
     ports: [ "80:80", "443:443", "443:443/udp" ]
     volumes:
       - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [ api-gateway, grafana, mailpit ]
+    depends_on: [ api-gateway, grafana, mailpit, prometheus ]
 
   postgres:
     <<: *production
@@ -77,6 +80,14 @@ services:
   prometheus:
     <<: *production
     ports: !reset []
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      # Interface em https://PUBLIC_HOST/prometheus/ (o Caddy remove o prefixo). As rotas internas continuam
+      # na raiz, então o Grafana segue lendo http://prometheus:9090 sem mudança.
+      - --web.external-url=https://${PUBLIC_HOST}/prometheus/
+      - --web.route-prefix=/
 
   grafana:
     <<: *production

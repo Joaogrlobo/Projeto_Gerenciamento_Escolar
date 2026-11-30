@@ -9,8 +9,9 @@ Navegador ── https://<app>.vercel.app ──> Vercel (frontend React)
           Caddy (HTTPS automático)
            ├─ /             -> api-gateway (API REST e WebSocket /ws/notifications)
            ├─ /grafana/     -> Grafana (login próprio)
+           ├─ /prometheus/  -> Prometheus (usuário e senha conferidos pelo Caddy)
            └─ /mailpit/     -> Mailpit (caixa de e-mail de demonstração, com senha)
-          Rede interna: 6 serviços, PostgreSQL, RabbitMQ, Prometheus, postgres-exporter, Flyway
+          Rede interna: 6 serviços, PostgreSQL, RabbitMQ, postgres-exporter, Flyway
 ```
 
 > **Qual branch publicar:** sempre a `main`, que já reúne os testes de carga, a LGPD e estes arquivos de deploy. O `deploy.sh` faz `git pull` da branch em que a VM estiver.
@@ -142,9 +143,12 @@ merge na main ──> GitHub Actions roda o CI ──> CI verde?
 | Ver os logs | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod logs -f api-gateway` |
 | Estado dos containers | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps` |
 | Backup dos bancos | `scripts/deploy/backup-db.sh`. Para agendar, veja o cabeçalho do script (cron diário, guarda 7 cópias) |
-| Monitoramento | `https://<PUBLIC_HOST>/grafana/` (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD`) |
+| Monitoramento | `https://<PUBLIC_HOST>/grafana/` (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD`) e `https://<PUBLIC_HOST>/prometheus/` (usuário `PROMETHEUS_USER`, senha `PROMETHEUS_PASSWORD`) |
+| Trocar a senha do Prometheus | `scripts/deploy/prometheus-password.sh` e depois `scripts/deploy/deploy.sh --no-pull` |
 
-**RabbitMQ Management e Prometheus** não ficam expostos. Para abrir pelo navegador, crie um túnel SSH até o container:
+**Prometheus.** Como ele não tem login próprio, o Caddy pede usuário e senha antes de deixar passar. A senha fica em `PROMETHEUS_PASSWORD` no `.env.prod`, e o Caddy confere o hash bcrypt de `PROMETHEUS_PASSWORD_HASH`; os dois são gerados por `scripts/deploy/prometheus-password.sh`, que o `init-env.sh` já chama. Por dentro, o Prometheus continua respondendo em `http://prometheus:9090`, e o Grafana lê dali sem mudança.
+
+**RabbitMQ Management** não fica exposto. Para abrir pelo navegador, crie um túnel SSH até o container:
 
 ```bash
 # na VM: descubra o IP interno do container
@@ -153,7 +157,6 @@ docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' sch
 ssh -N -L 15672:<IP_DO_CONTAINER>:15672 azureuser@<PUBLIC_HOST>
 ```
 
-Use o mesmo método com `schoolflow-prometheus-1` e a porta `9090`.
 
 ## Custos: como não estourar o crédito
 

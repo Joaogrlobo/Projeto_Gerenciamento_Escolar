@@ -12,6 +12,15 @@
 		reverse_proxy mailpit:8025
 	}
 
+	# O Prometheus não tem login próprio: o Caddy pede usuário e senha (hash bcrypt no .env.prod).
+	# O prefixo sai aqui; os links da interface levam /prometheus/ por causa do --web.external-url.
+	handle_path /prometheus* {
+		basic_auth {
+			{$PROMETHEUS_USER} {$PROMETHEUS_PASSWORD_HASH}
+		}
+		reverse_proxy prometheus:9090
+	}
+
 	# Todo o resto vai para o gateway: /api/*, /health e o WebSocket /ws/notifications.
 	handle {
 		reverse_proxy api-gateway:8080
