@@ -61,6 +61,17 @@ Ambiente: tudo no Docker Compose em um notebook (Intel Core i5-1235U, 12 threads
 | p99 | 76 ms | 3.067 ms |
 | Máximo | 229 ms | 3.302 ms |
 
+### Relatórios completos (fonte dos números)
+
+Os relatórios HTML gerados pelo JMeter nessas duas execuções estão versionados, junto com os dados brutos de cada requisição (`results.jtl`). Todos os números desta seção saem deles:
+
+| Execução | Relatório HTML | Dados brutos |
+|---|---|---|
+| Carga, 50 usuários (29/11/2026 17:27) | [`testes-de-carga/carga-50-usuarios/report/index.html`](testes-de-carga/carga-50-usuarios/report/index.html) | [`results.jtl`](testes-de-carga/carga-50-usuarios/results.jtl) |
+| Estresse, 200 usuários (29/11/2026 17:31) | [`testes-de-carga/estresse-200-usuarios/report/index.html`](testes-de-carga/estresse-200-usuarios/report/index.html) | [`results.jtl`](testes-de-carga/estresse-200-usuarios/results.jtl) |
+
+O relatório tem o resumo (APDEX, erros e estatísticas por requisição) e, no menu **Charts**, os gráficos de vazão, latência e percentis ao longo do tempo. O GitHub mostra o código do HTML, não a página: para ver o relatório, clone o repositório (ou baixe o ZIP pelo botão **Code**) e abra o `index.html` no navegador. Os totais também estão em `report/statistics.json`, na chave `Total`.
+
 Por requisição (p95 em ms):
 
 | Requisição | Carga: quantidade | Carga: média | Carga: p95 | Estresse: quantidade | Estresse: média | Estresse: p95 |
