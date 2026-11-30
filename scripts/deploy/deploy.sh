@@ -32,6 +32,14 @@ if [ "${1:-}" != "--no-pull" ]; then
     git pull --ff-only
 fi
 
+# Hash de cada configuração montada por arquivo: se o conteúdo mudou, o Compose recria o container
+# (sem isso, um Caddyfile novo só valeria depois de um restart manual).
+config_sha() { cat "$@" | sha256sum | cut -c1-16; }
+export CADDY_CONFIG_SHA="$(config_sha infra/caddy/Caddyfile)"
+export PROMETHEUS_CONFIG_SHA="$(config_sha infra/prometheus/prometheus.yml infra/prometheus/alerts.yml)"
+export RABBITMQ_CONFIG_SHA="$(config_sha infra/rabbitmq/production.conf)"
+export GRAFANA_CONFIG_SHA="$(find infra/grafana -type f | LC_ALL=C sort | xargs cat | sha256sum | cut -c1-16)"
+
 "${COMPOSE[@]}" up -d --build --remove-orphans
 docker image prune -f > /dev/null
 
