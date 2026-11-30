@@ -65,7 +65,7 @@ Logins de demonstração (senha `Demo@123`): `prof.ana@distrischool.com` (profes
 
 ## Produção (Azure for Students + Vercel)
 
-O backend roda numa VM do Azure com este mesmo Compose, mais `docker-compose.prod.yml`: só o Caddy fica exposto, com HTTPS automático, Grafana em `/grafana/`, Prometheus em `/prometheus/` (com senha) e Mailpit em `/mailpit/`. O frontend fica na Vercel. O passo a passo completo, com criação da VM, variáveis, operação e custos, está em [docs/deploy.md](docs/deploy.md).
+O backend roda numa VM do Azure com este mesmo Compose, mais `docker-compose.prod.yml`: só o Caddy fica exposto, com HTTPS automático, Grafana em `/grafana/`, Prometheus em `/prometheus/` (com senha), painel do RabbitMQ em `/rabbitmq/` e Mailpit em `/mailpit/`. O frontend fica na Vercel. O passo a passo completo, com criação da VM, variáveis, operação e custos, está em [docs/deploy.md](docs/deploy.md).
 
 **Deploy contínuo:** depois de ligado (`scripts/deploy/install-auto-deploy.sh`, uma vez na VM), cada merge na `main` com o CI verde entra no ar sozinho em até 5 minutos. A VM confere a `main` a cada 5 minutos, vê na API do GitHub se o workflow CI passou naquele commit e roda o `deploy.sh`. Se o CI falhou, nada é publicado. O frontend também é republicado na Vercel quando muda, se o token da Vercel estiver no `.env.prod`. Detalhes no [passo 5 do docs/deploy.md](docs/deploy.md#passo-5-deploy-contínuo).
 

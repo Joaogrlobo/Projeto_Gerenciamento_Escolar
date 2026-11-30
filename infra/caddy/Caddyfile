@@ -12,6 +12,14 @@
 		reverse_proxy mailpit:8025
 	}
 
+	# Painel do RabbitMQ: tem login próprio (RABBITMQ_USER e RABBITMQ_PASSWORD do .env.prod) e atende já com
+	# o prefixo /rabbitmq (management.path_prefix em infra/rabbitmq/production.conf), por isso o caminho segue inteiro.
+	# Sem a barra final, os caminhos relativos do painel apontariam para a raiz e a página abriria quebrada.
+	redir /rabbitmq /rabbitmq/ 308
+	handle /rabbitmq/* {
+		reverse_proxy rabbitmq:15672
+	}
+
 	# O Prometheus não tem login próprio: o Caddy pede usuário e senha (hash bcrypt no .env.prod).
 	# O prefixo sai aqui; os links da interface levam /prometheus/ por causa do --web.external-url.
 	handle_path /prometheus* {

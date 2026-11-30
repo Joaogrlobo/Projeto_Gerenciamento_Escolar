@@ -10,8 +10,9 @@ Navegador ── https://<app>.vercel.app ──> Vercel (frontend React)
            ├─ /             -> api-gateway (API REST e WebSocket /ws/notifications)
            ├─ /grafana/     -> Grafana (login próprio)
            ├─ /prometheus/  -> Prometheus (usuário e senha conferidos pelo Caddy)
+           ├─ /rabbitmq/    -> painel do RabbitMQ (login próprio)
            └─ /mailpit/     -> Mailpit (caixa de e-mail de demonstração, com senha)
-          Rede interna: 6 serviços, PostgreSQL, RabbitMQ, postgres-exporter, Flyway
+          Rede interna: 6 serviços, PostgreSQL, filas do RabbitMQ (AMQP), postgres-exporter, Flyway
 ```
 
 > **Qual branch publicar:** sempre a `main`, que já reúne os testes de carga, a LGPD e estes arquivos de deploy. O `deploy.sh` faz `git pull` da branch em que a VM estiver.
@@ -144,18 +145,12 @@ merge na main ──> GitHub Actions roda o CI ──> CI verde?
 | Estado dos containers | `docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ps` |
 | Backup dos bancos | `scripts/deploy/backup-db.sh`. Para agendar, veja o cabeçalho do script (cron diário, guarda 7 cópias) |
 | Monitoramento | `https://<PUBLIC_HOST>/grafana/` (usuário `admin`, senha `GRAFANA_ADMIN_PASSWORD`) e `https://<PUBLIC_HOST>/prometheus/` (usuário `PROMETHEUS_USER`, senha `PROMETHEUS_PASSWORD`) |
+| Filas e mensagens | `https://<PUBLIC_HOST>/rabbitmq/` (usuário `RABBITMQ_USER`, senha `RABBITMQ_PASSWORD`) |
 | Trocar a senha do Prometheus | `scripts/deploy/prometheus-password.sh` e depois `scripts/deploy/deploy.sh --no-pull` |
 
 **Prometheus.** Como ele não tem login próprio, o Caddy pede usuário e senha antes de deixar passar. A senha fica em `PROMETHEUS_PASSWORD` no `.env.prod`, e o Caddy confere o hash bcrypt de `PROMETHEUS_PASSWORD_HASH`; os dois são gerados por `scripts/deploy/prometheus-password.sh`, que o `init-env.sh` já chama. Por dentro, o Prometheus continua respondendo em `http://prometheus:9090`, e o Grafana lê dali sem mudança.
 
-**RabbitMQ Management** não fica exposto. Para abrir pelo navegador, crie um túnel SSH até o container:
-
-```bash
-# na VM: descubra o IP interno do container
-docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' schoolflow-rabbitmq-1
-# no seu computador: túnel e depois http://localhost:15672
-ssh -N -L 15672:<IP_DO_CONTAINER>:15672 azureuser@<PUBLIC_HOST>
-```
+**RabbitMQ.** O painel de gerenciamento fica em `/rabbitmq/` e usa o login do próprio RabbitMQ (`RABBITMQ_USER` e `RABBITMQ_PASSWORD` do `.env.prod`). É o mesmo usuário que os serviços usam para publicar e consumir eventos, com permissão de administrador: com ele dá para apagar filas e mensagens, então não o repasse fora do grupo. Na produção, o prefixo vem de `infra/rabbitmq/production.conf` (`management.path_prefix`); localmente o painel continua em `http://localhost:15672`. A porta das filas (AMQP, 5672) não é exposta.
 
 
 ## Custos: como não estourar o crédito
