@@ -48,7 +48,7 @@ jobs:
         run: ./scripts/load-test.sh "${{ inputs.perfil }}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Relatório do JMeter
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: relatorio-teste-de-carga-${{ inputs.perfil }}
           path: loadtest/results/
